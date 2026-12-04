@@ -12,6 +12,12 @@ function localCalendarDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
 }
 
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+// Automatic tracking moves to today only the first time it sees a new date, so a day the
+// user picked stays put until tomorrow, through screen locks and app restarts.
 export function syncActiveDay(now = new Date()): boolean {
   if (!appState.autoDay) return false;
   const startedAt = new Date(appState.weekTracker.startedAt);
@@ -19,14 +25,20 @@ export function syncActiveDay(now = new Date()): boolean {
   const todayIndex = weekdayIndex(now);
   const trackedWeekStart = localCalendarDay(startedAt) - weekdayIndex(startedAt);
   const currentWeekStart = localCalendarDay(now) - todayIndex;
-  appState.weekTracker.activeDayIndex = todayIndex;
+  const today = localDateKey(now);
+  if (appState.weekTracker.autoDayDate !== today) {
+    appState.weekTracker.autoDayDate = today;
+    appState.weekTracker.activeDayIndex = todayIndex;
+    scheduleWorkspaceAutosave();
+  }
   return currentWeekStart > trackedWeekStart;
 }
 
 export function setActiveDay(dayIndex: number, now = new Date()): void {
   const nextDay = Math.max(0, Math.min(6, dayIndex));
   appState.weekTracker.activeDayIndex = nextDay;
-  appState.weekTracker.startedAt = new Date(now.getTime() - nextDay * DAY_MS).toISOString();
+  // Manual tracking counts the week from the chosen day; automatic tracking follows the calendar.
+  if (!appState.autoDay) appState.weekTracker.startedAt = new Date(now.getTime() - nextDay * DAY_MS).toISOString();
   scheduleWorkspaceAutosave(0);
 }
 
@@ -34,6 +46,7 @@ export function startNextWeek(resetTraining = true, now = new Date()): void {
   appState.weekTracker = {
     startedAt: now.toISOString(),
     activeDayIndex: appState.autoDay ? weekdayIndex(now) : 0,
+    autoDayDate: localDateKey(now),
     weekNumber: appState.weekTracker.weekNumber + 1,
     trainingWeights: resetTraining ? {} : appState.weekTracker.trainingWeights,
     trainingRepetitions: resetTraining ? {} : appState.weekTracker.trainingRepetitions,
