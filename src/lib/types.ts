@@ -144,6 +144,8 @@ export interface SavedShoppingList {
 export interface WeekTracker {
   startedAt: string;
   activeDayIndex: number;
+  /** Local date (YYYY-MM-DD) on which automatic tracking last moved to today. */
+  autoDayDate?: string;
   weekNumber: number;
   trainingWeights: Record<string, string[]>;
   trainingRepetitions?: Record<string, string[]>;

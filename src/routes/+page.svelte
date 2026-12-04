@@ -26,6 +26,8 @@
   let syncedPlanId = $state<string | null>(null);
   let dietEditDayIndex = $state<number | null>(null);
   let weekClosing = $state(false);
+  // "Ahora no" on the week close dialog: ask again when the app comes back, not every minute.
+  let weekCloseSnoozed = false;
 
   $effect(() => {
     if (!appState.persistenceReady || !appState.parsedData || appState.activePlanId === syncedPlanId) return;
@@ -60,15 +62,19 @@
 
   onMount(() => {
     const options = { passive: true, capture: true };
+    const resume = () => {
+      weekCloseSnoozed = false;
+      syncCurrentDay();
+    };
     const syncWhenVisible = () => {
-      if (document.visibilityState === 'visible') syncCurrentDay();
+      if (document.visibilityState === 'visible') resume();
       else void flushWorkspaceAutosave();
     };
     const flush = () => { void flushWorkspaceAutosave(); };
     window.addEventListener('touchstart', startGesture, options);
     window.addEventListener('touchend', endGesture, options);
     window.addEventListener('touchcancel', cancelGesture, options);
-    window.addEventListener('focus', syncCurrentDay);
+    window.addEventListener('focus', resume);
     window.addEventListener('blur', flush);
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
@@ -79,7 +85,7 @@
       window.removeEventListener('touchstart', startGesture, options);
       window.removeEventListener('touchend', endGesture, options);
       window.removeEventListener('touchcancel', cancelGesture, options);
-      window.removeEventListener('focus', syncCurrentDay);
+      window.removeEventListener('focus', resume);
       window.removeEventListener('blur', flush);
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
@@ -89,7 +95,7 @@
   });
 
   function syncCurrentDay() {
-    if (appState.parsedData && syncActiveDay()) closeWeek();
+    if (appState.parsedData && syncActiveDay() && !weekCloseSnoozed) closeWeek();
   }
 
   function closeWeek() {
@@ -184,7 +190,10 @@
     {/if}
   {/if}
   {#if weekClosing}
-    <WeekCloseDialog onConfirm={(choices) => void startWeek(choices)} />
+    <WeekCloseDialog
+      onConfirm={(choices) => void startWeek(choices)}
+      onCancel={() => { weekClosing = false; weekCloseSnoozed = true; }}
+    />
   {/if}
   {#if appState.toast}
     <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">

@@ -2,8 +2,9 @@
   import { appState } from '$lib/state.svelte';
   import BottomSheet from './BottomSheet.svelte';
 
-  let { onConfirm }: {
+  let { onConfirm, onCancel }: {
     onConfirm: (choices: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) => void;
+    onCancel: () => void;
   } = $props();
 
   const hasTraining = $derived(Boolean(appState.parsedData?.training));
@@ -16,7 +17,7 @@
   }
 </script>
 
-<BottomSheet labelledby="week-close-title" onClose={confirm}>
+<BottomSheet labelledby="week-close-title" onClose={onCancel}>
   <form
     class="space-y-4"
     onsubmit={(event) => { event.preventDefault(); confirm(); }}
@@ -46,6 +47,9 @@
     </fieldset>
     <button type="submit" class="app-accent-button min-h-12 w-full rounded-xl font-black">
       Empezar semana {appState.weekTracker.weekNumber + 1}
+    </button>
+    <button type="button" class="min-h-11 w-full rounded-xl font-black text-stone-600 dark:text-stone-300" onclick={onCancel}>
+      Ahora no
     </button>
   </form>
 </BottomSheet>
