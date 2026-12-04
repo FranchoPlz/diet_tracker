@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import "../app.css";
-  import ThemeToggle from "$lib/components/ThemeToggle.svelte";
+  import { initializePreferences } from "$lib/preferences";
+  import { appState } from "$lib/state.svelte";
   let { children } = $props();
+
+  onMount(initializePreferences);
 </script>
 
-<div class="min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
-  <header class="p-4 flex justify-end items-center max-w-6xl mx-auto w-full">
-    <ThemeToggle />
-  </header>
+<div class="app-shell min-h-screen w-full min-w-0 overflow-x-clip" class:compact-view={appState.compactView}>
   {@render children()}
 </div>

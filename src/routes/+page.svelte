@@ -1,66 +1,194 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { appState } from '$lib/state.svelte';
+  import { completeConfiguration, flushWorkspaceAutosave, selectActiveTab } from '$lib/workspace-controller';
+  import AppTabs from '$lib/components/AppTabs.svelte';
+  import { calculateActivePlan } from '$lib/plan-controller';
+  import type { AppTab } from '$lib/types';
+  import DayNavigator from '$lib/components/DayNavigator.svelte';
+  import CurrentDayDiet from '$lib/components/CurrentDayDiet.svelte';
+  import DietPdfExportButton from '$lib/components/DietPdfExportButton.svelte';
+  import GlobalDietConfiguration from '$lib/components/GlobalDietConfiguration.svelte';
+  import HomeOverview from '$lib/components/HomeOverview.svelte';
   import PdfUpload from '$lib/components/PdfUpload.svelte';
-  import DietAccordion from '$lib/components/DietAccordion.svelte';
-  import WeekGrid from '$lib/components/WeekGrid.svelte';
-  import DayDetail from '$lib/components/DayDetail.svelte';
-  import CalculateButton from '$lib/components/CalculateButton.svelte';
   import ShoppingList from '$lib/components/ShoppingList.svelte';
-  import ExportButton from '$lib/components/ExportButton.svelte';
-  import ConfigButtons from '$lib/components/ConfigButtons.svelte';
+  import SettingsMenu from '$lib/components/SettingsMenu.svelte';
+  import ListLibrary from '$lib/components/ListLibrary.svelte';
+  import ShareImport from '$lib/components/ShareImport.svelte';
+  import { getSwipedTab } from '$lib/swipe';
+  import TrainingView from '$lib/components/TrainingView.svelte';
+  import TrainingPlanner from '$lib/components/TrainingPlanner.svelte';
+  import WeekCloseDialog from '$lib/components/WeekCloseDialog.svelte';
+  import { downloadTrainingPdf } from '$lib/training-export';
+  import { setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
 
-  let selectedDayIndex = $state<number | null>(null);
+  let gestureStart = $state<{ x: number; y: number; target: EventTarget | null } | null>(null);
+  let syncedPlanId = $state<string | null>(null);
+  let dietEditDayIndex = $state<number | null>(null);
+  let weekClosing = $state(false);
 
-  function handleDayClick(dayIndex: number) {
-    selectedDayIndex = dayIndex;
+  $effect(() => {
+    if (!appState.persistenceReady || !appState.parsedData || appState.activePlanId === syncedPlanId) return;
+    syncedPlanId = appState.activePlanId;
+    syncCurrentDay();
+  });
+
+  function setTab(tab: AppTab) {
+    void flushWorkspaceAutosave();
+    void selectActiveTab(tab);
   }
 
-  function handleCloseDayDetail() {
-    selectedDayIndex = null;
+  function startGesture(event: TouchEvent) {
+    if (!appState.parsedData || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (touch) gestureStart = { x: touch.clientX, y: touch.clientY, target: event.target };
+  }
+
+  function endGesture(event: TouchEvent) {
+    if (!gestureStart) return;
+    const start = gestureStart;
+    gestureStart = null;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const next = getSwipedTab(appState.activeTab, start, { x: touch.clientX, y: touch.clientY });
+    if (next) setTab(next);
+  }
+
+  function cancelGesture() {
+    gestureStart = null;
+  }
+
+  onMount(() => {
+    const options = { passive: true, capture: true };
+    const syncWhenVisible = () => {
+      if (document.visibilityState === 'visible') syncCurrentDay();
+      else void flushWorkspaceAutosave();
+    };
+    const flush = () => { void flushWorkspaceAutosave(); };
+    window.addEventListener('touchstart', startGesture, options);
+    window.addEventListener('touchend', endGesture, options);
+    window.addEventListener('touchcancel', cancelGesture, options);
+    window.addEventListener('focus', syncCurrentDay);
+    window.addEventListener('blur', flush);
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', syncWhenVisible);
+    const daySyncTimer = window.setInterval(syncCurrentDay, 60_000);
+
+    return () => {
+      window.removeEventListener('touchstart', startGesture, options);
+      window.removeEventListener('touchend', endGesture, options);
+      window.removeEventListener('touchcancel', cancelGesture, options);
+      window.removeEventListener('focus', syncCurrentDay);
+      window.removeEventListener('blur', flush);
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', syncWhenVisible);
+      window.clearInterval(daySyncTimer);
+    };
+  });
+
+  function syncCurrentDay() {
+    if (appState.parsedData && syncActiveDay()) closeWeek();
+  }
+
+  function closeWeek() {
+    weekClosing = true;
+  }
+
+  async function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
+    weekClosing = false;
+    if (exportTraining && appState.parsedData?.training) {
+      await flushWorkspaceAutosave();
+      downloadTrainingPdf(appState.parsedData.training, appState.weekTracker, appState.activePlanName);
+    }
+    startNextWeek(resetTraining);
+    if (modifyDiet) await selectActiveTab('diet');
+  }
+
+  function selectDay(dayIndex: number) {
+    if (appState.weekTracker.activeDayIndex === 6 && dayIndex === 0) {
+      closeWeek();
+      return;
+    }
+    setActiveDay(dayIndex);
+  }
+
+  function nextDay() {
+    if (appState.weekTracker.activeDayIndex === 6) closeWeek();
+    else setActiveDay(appState.weekTracker.activeDayIndex + 1);
+  }
+
+  async function saveConfiguration() {
+    if (!appState.parsedData) return;
+    calculateActivePlan();
+    await completeConfiguration();
+    appState.toast = 'Dieta guardada';
+    dietEditDayIndex = null;
+  }
+
+  function openException(dayIndex: number) {
+    setActiveDay(dayIndex);
+    dietEditDayIndex = dayIndex;
+    void selectActiveTab('diet');
   }
 </script>
 
-<svelte:head>
-  <title>Planificador de Dieta</title>
-</svelte:head>
+<svelte:head><title>Mi semana · DG Nutrición</title></svelte:head>
 
-<main class="max-w-6xl mx-auto p-6 space-y-12">
-  <h1 class="text-3xl font-bold text-center text-gray-900 dark:text-gray-100 mb-8">Planificador de Dieta</h1>
-
-  <PdfUpload />
-
-  {#if appState.parsedData}
-    <DietAccordion />
-
-    <div class="border-t border-gray-200 dark:border-gray-800 pt-12">
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-        <div class="lg:col-span-2">
-          <WeekGrid onDayClick={handleDayClick} {selectedDayIndex} />
-        </div>
-
-        <div class="lg:col-span-1">
-          {#if selectedDayIndex !== null}
-            {#key selectedDayIndex}
-              <DayDetail dayIndex={selectedDayIndex} onClose={handleCloseDayDetail} />
-            {/key}
-          {/if}
-        </div>
-      </div>
+<main class="w-full min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+  {#if !appState.persistenceReady}
+    <div class="mx-auto grid min-h-64 max-w-[1480px] place-items-center px-4 sm:px-6 lg:px-8" role="status">
+      <p class="font-bold text-stone-500">Recuperando tu plan…</p>
     </div>
-
-    <div class="border-t border-gray-200 dark:border-gray-800 pt-8 space-y-4">
-      <CalculateButton />
-    </div>
-
-    {#if appState.shoppingList.length > 0}
-      <div class="border-t border-gray-200 dark:border-gray-800 pt-8 space-y-4">
+  {:else}
+    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8"><ShareImport /></div>
+    {#if !appState.parsedData && appState.activeListId}
+      <div class="mx-auto max-w-3xl space-y-4 px-3 sm:px-6 lg:px-8">
+        <div class="flex justify-end"><PdfUpload compact actionLabel="Cargar dieta" /></div>
         <ShoppingList />
-        <ExportButton />
+      </div>
+    {:else if !appState.parsedData}
+      <div class="mx-auto max-w-[1480px] px-4 sm:px-6 lg:px-8">
+        <header class="mb-8 max-w-3xl">
+          <p class="mb-2 text-xs font-black uppercase tracking-[0.28em] text-warm">Plan semanal</p>
+          <h1 class="text-4xl font-black tracking-[-0.04em] text-stone-950 dark:text-white sm:text-6xl">Del menú al carro,<br /><span class="text-stone-400">sin hacer cuentas.</span></h1>
+          <p class="mt-4 max-w-2xl text-base leading-relaxed text-stone-600 dark:text-stone-400">Carga tu dieta para configurar tus comidas, consultar el entrenamiento y preparar la compra.</p>
+        </header>
+        <div class="mb-4 flex justify-end"><ListLibrary /></div>
+        <PdfUpload actionLabel="Seleccionar PDF" />
+      </div>
+    {:else}
+      <AppTabs active={appState.activeTab} onChange={setTab} shoppingCount={appState.shoppingList.length} />
+
+      <div id="panel-{appState.activeTab}" aria-labelledby="tab-{appState.activeTab}" class="mx-auto mt-4 max-w-[1480px] touch-pan-y space-y-4 px-3 sm:px-6 lg:px-8" role="tabpanel" tabindex="0">
+        {#if appState.activeTab === 'home'}
+          <div class="space-y-4"><HomeOverview onResetWeek={closeWeek} /><DayNavigator onSelect={selectDay} onNext={nextDay} /><CurrentDayDiet onEdit={openException} /></div>
+        {:else if appState.activeTab === 'diet'}
+          <div class="space-y-5">
+            {#key dietEditDayIndex}
+              <GlobalDietConfiguration initialDayIndex={dietEditDayIndex} onComplete={() => void saveConfiguration()} />
+            {/key}
+            <div class="flex justify-center"><DietPdfExportButton /></div>
+          </div>
+        {:else if appState.activeTab === 'training'}
+          <div class="space-y-4"><DayNavigator onSelect={selectDay} onNext={nextDay} /><TrainingPlanner /><TrainingView /></div>
+        {:else if appState.activeTab === 'shopping'}
+          <div class="mx-auto max-w-3xl">
+            <ShoppingList />
+          </div>
+        {:else}
+          <SettingsMenu />
+        {/if}
       </div>
     {/if}
-
-    <div class="border-t border-gray-200 dark:border-gray-800 pt-8 flex justify-center">
-      <ConfigButtons />
+  {/if}
+  {#if weekClosing}
+    <WeekCloseDialog onConfirm={(choices) => void startWeek(choices)} />
+  {/if}
+  {#if appState.toast}
+    <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">
+      {appState.toast}
     </div>
   {/if}
 </main>

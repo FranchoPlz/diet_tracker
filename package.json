@@ -1,7 +1,7 @@
 {
   "name": "diet",
-  "version": "0.2.0",
-  "description": "",
+  "version": "0.4.2",
+  "description": "Plan semanal de nutrición y entrenamiento de DG Nutrición",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
@@ -9,26 +9,28 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "tauri": "tauri"
+    "test": "vitest run"
   },
   "license": "MIT",
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.6.0",
-    "@tauri-apps/plugin-fs": "^2.4.5",
-    "@tauri-apps/plugin-opener": "^2",
-    "@tauri-apps/plugin-shell": "^2.3.5",
-    "tailwindcss": "^4.2.2"
+    "fflate": "^0.8.3",
+    "idb": "^8.0.3",
+    "pdfjs-dist": "^5.4.149",
+    "tailwindcss": "^4.2.2",
+    "uqr": "^0.1.2"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.6",
-    "@sveltejs/kit": "^2.9.0",
+    "@sveltejs/kit": "^2.55.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
-    "@tauri-apps/cli": "^2",
-    "svelte": "^5.0.0",
-    "svelte-check": "^4.0.0",
+    "@testing-library/svelte": "^5.2.8",
+    "fake-indexeddb": "^6.2.2",
+    "jsdom": "^26.1.0",
+    "svelte": "^5.57.0",
+    "svelte-check": "^4.4.5",
     "typescript": "~5.6.2",
-    "vite": "^6.0.3"
+    "vite": "^6.4.3",
+    "vitest": "^3.2.4"
   }
 }

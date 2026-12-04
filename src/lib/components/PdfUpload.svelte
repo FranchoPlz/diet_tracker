@@ -1,17 +1,12 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
   import { appState } from '$lib/state.svelte';
-  import type { ParseResult } from '$lib/types';
+  import { createWorkspaceFromDocument } from '$lib/workspace-controller';
+
+  let { actionLabel = 'Cambiar PDF', compact = false } = $props<{ actionLabel?: string; compact?: boolean }>();
 
   let isDragging = $state(false);
-
-  // Detect if we are in Tauri context
-  const isTauri = $derived(typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window);
-
-  function handleDragEnter(e: DragEvent) {
-    e.preventDefault();
-    isDragging = true;
-  }
+  let isParsing = $state(false);
+  let fileInput = $state<HTMLInputElement>();
 
   function handleDragLeave(e: DragEvent) {
     e.preventDefault();
@@ -23,21 +18,23 @@
     isDragging = true;
   }
 
-  async function processFile(path: string) {
+  function confirmReplacement(): boolean {
+    return !appState.parsedData || confirm('¿Quieres sustituir el plan actual? Se conservará en Mis planes, pero la configuración activa cambiará al nuevo PDF.');
+  }
+
+  async function processBrowserFile(file: File) {
+    isParsing = true;
     appState.loading = true;
     appState.error = null;
-
     try {
-      // Rust returns raw JSON string — must JSON.parse()
-      const jsonStr = await invoke<string>('parse_pdf', { path });
-      const result: ParseResult = JSON.parse(jsonStr);
-      appState.parsedData = result;
-      appState.pdfPath = path;
+      const { parsePdf } = await import('$lib/pdf');
+      const result = await parsePdf(file);
+      await createWorkspaceFromDocument(result, file.name);
     } catch (e) {
       console.error('Error parsing PDF:', e);
-      appState.error = String(e);
-      appState.parsedData = null;
+      appState.error = e instanceof Error ? e.message : String(e);
     } finally {
+      isParsing = false;
       appState.loading = false;
     }
   }
@@ -46,95 +43,93 @@
     e.preventDefault();
     isDragging = false;
 
-    if (!isTauri) {
-      appState.error = 'Arrastrar archivos solo funciona en modo Tauri. Usa el botón "Cargar datos de prueba" para explorar la interfaz.';
+    const file = e.dataTransfer?.files[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      appState.error = 'Por favor, selecciona un archivo PDF válido.';
       return;
     }
-
-    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      if (file.name.toLowerCase().endsWith('.pdf')) {
-        const fileObj = file as unknown as { path?: string };
-        const path = fileObj.path;
-        if (path) {
-          await processFile(path);
-        } else {
-          appState.error = "No se pudo obtener la ruta del archivo. Por favor, use el botón 'Seleccionar archivo'.";
-        }
-      } else {
-        appState.error = 'Por favor, selecciona un archivo PDF válido.';
-      }
-    }
+    if (!confirmReplacement()) return;
+    await processBrowserFile(file);
   }
 
-  async function handleTauriFileSelect() {
-    try {
-      const { open } = await import('@tauri-apps/plugin-dialog');
-      const path = await open({ filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-      if (path) await processFile(path as string);
-    } catch (e) {
-      console.error('Error opening file dialog:', e);
-      appState.error = String(e);
-    }
+  async function handleBrowserFileSelect(event: Event) {
+    const file = (event.currentTarget as HTMLInputElement).files?.[0];
+    if (file) await processBrowserFile(file);
   }
 
-  async function loadMockData() {
-    appState.loading = true;
-    appState.error = null;
-    try {
-      const goldenJson = await import('../../../tests/fixtures/abril_golden.json');
-      appState.parsedData = goldenJson.default as ParseResult;
-      appState.pdfPath = 'tests/fixtures/abril_golden.json';
-    } catch (e) {
-      console.error('Error loading mock data:', e);
-      appState.error = 'Error cargando datos de prueba: ' + String(e);
-    } finally {
-      appState.loading = false;
-    }
+  function requestBrowserFileSelect() {
+    if (confirmReplacement()) fileInput?.click();
   }
 </script>
 
-<div class="w-full mb-8">
-  <div
-    class="border-2 border-dashed rounded-lg p-8 text-center {isDragging ? 'border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-300 dark:border-gray-600 hover:border-blue-400 dark:hover:border-blue-500'}"
-    ondragenter={handleDragEnter}
-    ondragleave={handleDragLeave}
-    ondragover={handleDragOver}
-    ondrop={handleDrop}
-    role="region"
-    aria-label="Subir PDF"
-  >
-    <div class="flex flex-col items-center justify-center space-y-4">
-      <span class="text-4xl" role="img" aria-label="PDF file">📄</span>
-      <p class="text-lg text-gray-700 dark:text-gray-300">Arrastra tu PDF aquí o selecciona un archivo</p>
-
-      <div class="flex flex-wrap justify-center gap-4">
-        {#if isTauri}
-          <button
-            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded shadow"
-            onclick={handleTauriFileSelect}
-            disabled={appState.loading}
-          >
-            Seleccionar archivo
-          </button>
-        {:else}
-          <button
-            class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded shadow"
-            onclick={loadMockData}
-            disabled={appState.loading}
-          >
-            Cargar datos de prueba
-          </button>
-        {/if}
+<div class={compact ? '' : 'mb-8 w-full'}>
+  {#if isParsing}
+    {#if compact}
+      <span class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold text-stone-500 dark:border-stone-700" role="status">Leyendo PDF…</span>
+    {:else}
+      <div class="relative overflow-hidden rounded-2xl border border-brand-line bg-white px-5 py-5 shadow-sm dark:bg-stone-900" role="status" aria-live="polite">
+      <div class="absolute inset-x-0 bottom-0 h-1 overflow-hidden bg-brand-soft">
+        <div class="h-full w-1/3 animate-[loading_1.2s_ease-in-out_infinite] rounded-full bg-brand"></div>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft">
+          <span class="size-5 animate-spin rounded-full border-2 border-teal-700 border-t-transparent"></span>
+        </span>
+        <div>
+          <p class="font-black text-stone-900 dark:text-white">Leyendo y organizando tu dieta</p>
+          <p class="mt-0.5 text-sm text-stone-500 dark:text-stone-400">Estamos reconociendo comidas, opciones y cantidades del PDF.</p>
+        </div>
+      </div>
+      </div>
+    {/if}
+  {:else if appState.parsedData}
+    {#if compact}
+      <button class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold text-stone-600 shadow-sm dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200" onclick={requestBrowserFileSelect}>{actionLabel}</button>
+    {:else}
+      <div
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white/70 px-4 py-3 text-sm shadow-sm dark:border-stone-800 dark:bg-stone-900/70"
+      ondragenter={handleDragOver}
+      ondragleave={handleDragLeave}
+      ondragover={handleDragOver}
+      ondrop={handleDrop}
+      role="region"
+      aria-label="PDF cargado"
+    >
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-text">✓</span>
+        <span class="min-w-0">
+          <span class="block text-xs font-bold uppercase tracking-wider text-stone-400">PDF cargado</span>
+          <span class="block truncate font-bold text-stone-700 dark:text-stone-200">{appState.activePlanName}.pdf</span>
+        </span>
+      </div>
+      <button class="rounded-lg px-3 py-2 font-bold text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white" onclick={requestBrowserFileSelect}>{actionLabel}</button>
+      </div>
+    {/if}
+  {:else if compact}
+    <button class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold text-stone-600 shadow-sm dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200" onclick={requestBrowserFileSelect}>{actionLabel}</button>
+  {:else}
+    <div
+      class="rounded-3xl border-2 border-dashed p-8 text-center transition {isDragging ? 'border-teal-500 bg-brand-soft' : 'border-stone-300 bg-white/50 hover:border-teal-500 dark:border-stone-700 dark:bg-stone-900/50'}"
+      ondragenter={handleDragOver}
+      ondragleave={handleDragLeave}
+      ondragover={handleDragOver}
+      ondrop={handleDrop}
+      role="region"
+      aria-label="Subir PDF"
+    >
+      <div class="flex flex-col items-center justify-center space-y-4">
+        <span class="grid size-14 place-items-center rounded-2xl bg-brand-soft text-2xl" role="img" aria-label="Archivo PDF">PDF</span>
+        <div>
+          <p class="text-lg font-black text-stone-800 dark:text-stone-100">Carga tu plan de dieta</p>
+          <p class="mt-1 text-sm text-stone-500">Arrastra el PDF aquí o selecciónalo desde tu equipo.</p>
+        </div>
+        <button class="rounded-xl bg-brand px-5 py-2.5 font-bold text-white shadow-sm hover:bg-brand-strong" onclick={requestBrowserFileSelect}>Seleccionar PDF</button>
       </div>
     </div>
-  </div>
-
-  {#if appState.loading}
-    <div class="mt-4 text-center text-blue-600 dark:text-blue-400">
-      Cargando...
-    </div>
   {/if}
+
+  <input bind:this={fileInput} type="file" accept="application/pdf,.pdf" class="hidden" onchange={handleBrowserFileSelect} />
 
   {#if appState.error}
     <div class="mt-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded dark:bg-red-900/30 dark:border-red-800 dark:text-red-400">
@@ -142,3 +137,10 @@
     </div>
   {/if}
 </div>
+
+<style>
+  @keyframes loading {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(400%); }
+  }
+</style>

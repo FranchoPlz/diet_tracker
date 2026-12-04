@@ -1,110 +1,152 @@
 <script lang="ts">
   import { appState } from '$lib/state.svelte';
-  import type { DietPlan, IngredientItem } from '$lib/types';
-  import { 
-    formatQuantity, 
-    getEffectiveMealOptionIndex, 
+  import type { DietPlan } from '$lib/types';
+  import RecipeInstructions from './RecipeInstructions.svelte';
+  import {
+    alternativeKey,
+    formatIngredient,
     getEffectiveAlternativeChoice,
-    setMealOptionIndex,
+    getEffectiveMealOptionIndex,
     setAlternativeChoice,
+    setMealOptionIndex,
   } from '$lib/utils';
 
-  let { dayIndex, dietData, asException } = $props<{ 
+  let { dayIndex, dietData, asException, ignoreDayException = false } = $props<{
     dayIndex: number;
     dietData: DietPlan;
     asException: boolean;
+    ignoreDayException?: boolean;
   }>();
 
-  let day = $derived(appState.weekConfig.days[dayIndex]);
-  let dietIndex = $derived(appState.parsedData?.diets.findIndex(d => d.name === day.diet) ?? 0);
+  let expandedMeals = $state<Record<number, boolean>>({});
 
-  function formatItem(item: IngredientItem): string {
-    if (item.is_combination && item.sub_items && item.sub_items.length > 0) {
-      return item.sub_items.map(si => {
-        const qty = formatQuantity(si.quantity, si.unit);
-        return qty === 'variable' ? si.name : `${si.name} ${qty}`;
-      }).join(' + ');
-    }
-    const qty = formatQuantity(item.quantity, item.unit);
-    return qty === 'variable' ? item.name : `${item.name} ${qty}`;
+  function invalidateShoppingList() {
+    appState.shoppingList = [];
+  }
+
+  function isExpanded(mealIndex: number): boolean {
+    return expandedMeals[mealIndex] ?? false;
+  }
+
+  function setAllExpanded(expanded: boolean) {
+    dietData.meals.forEach((_: unknown, mealIndex: number) => {
+      expandedMeals[mealIndex] = expanded;
+    });
+  }
+
+  function selectedMealOption(mealType: DietPlan['meals'][number]['type']): number {
+    return getEffectiveMealOptionIndex(appState.weekConfig, dayIndex, mealType, ignoreDayException);
+  }
+
+  function selectedAlternative(altKey: string): number {
+    return getEffectiveAlternativeChoice(appState.weekConfig, dayIndex, altKey, ignoreDayException);
   }
 </script>
 
-<div class="flex flex-col gap-6">
+<div class="compact-meals flex flex-col gap-4">
+  <div class="flex items-center justify-end gap-1 px-1">
+    <button class="rounded-lg px-2.5 py-1.5 text-xs font-bold text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white" onclick={() => setAllExpanded(true)}>Abrir todo</button>
+    <span class="text-stone-300 dark:text-stone-700">·</span>
+    <button class="rounded-lg px-2.5 py-1.5 text-xs font-bold text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white" onclick={() => setAllExpanded(false)}>Cerrar todo</button>
+  </div>
+
   {#each dietData.meals as meal, mealIndex}
-    {@const selectedOptionIndex = getEffectiveMealOptionIndex(appState.weekConfig, dayIndex, meal.type)}
+    {@const selectedOptionIndex = selectedMealOption(meal.type)}
     {@const option = meal.options[selectedOptionIndex]}
 
-    <div class="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-      <div class="flex items-center justify-between mb-4 border-b border-gray-100 dark:border-gray-700 pb-3">
-        <h4 class="text-lg font-black tracking-tight text-gray-800 dark:text-white">{meal.type}</h4>
-      </div>
+    <section class="compact-meal-card overflow-hidden rounded-2xl border border-stone-200 bg-white dark:border-stone-700 dark:bg-stone-900">
+      <button
+        class="compact-meal-heading flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-stone-50 dark:hover:bg-stone-800/70"
+        onclick={() => expandedMeals[mealIndex] = !isExpanded(mealIndex)}
+        aria-expanded={isExpanded(mealIndex)}
+        aria-controls="meal-{dayIndex}-{mealIndex}"
+      >
+        <span class="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-black text-stone-500 transition-transform dark:bg-stone-800 dark:text-stone-300 {isExpanded(mealIndex) ? 'rotate-90' : ''}">›</span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-black tracking-[0.12em] text-stone-800 dark:text-white">{meal.type}</span>
+          <span class="mt-0.5 block truncate text-xs text-stone-500 dark:text-stone-400">{option?.name || `Opción ${selectedOptionIndex + 1}`}</span>
+        </span>
+        {#if meal.options.length > 1}
+          <span class="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand-text">{meal.options.length} opciones</span>
+        {/if}
+      </button>
 
-      {#if meal.options.length > 1}
-        <div class="flex flex-wrap gap-3 mb-5 bg-gray-50 dark:bg-gray-900/50 p-2 rounded-lg">
-          {#each meal.options as opt, optIdx}
-            <label class="flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-md {selectedOptionIndex === optIdx ? 'bg-white dark:bg-gray-700 shadow-sm ring-1 ring-gray-200 dark:ring-gray-600' : 'hover:bg-gray-200/50 dark:hover:bg-gray-700/50'}">
-              <input 
-                type="radio" 
-                name="meal-{dayIndex}-{meal.type}"
-                class="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500"
-                checked={selectedOptionIndex === optIdx}
-                onchange={() => {
-                  setMealOptionIndex(appState.weekConfig, dayIndex, meal.type, optIdx, asException);
-                }}
-              />
-              <span class="text-sm font-bold text-gray-700 dark:text-gray-300">Opción {optIdx + 1}</span>
-            </label>
-          {/each}
-        </div>
-      {/if}
-
-      {#if option}
-        <div class="flex flex-col gap-4">
-          {#if option.name && option.name !== meal.type && !option.name.startsWith('OPCIÓN')}
-            <div class="text-sm font-bold text-blue-600 dark:text-blue-400">{option.name}</div>
+      {#if isExpanded(mealIndex)}
+        <div id="meal-{dayIndex}-{mealIndex}" class="compact-meal-body border-t border-stone-100 p-4 dark:border-stone-800">
+          {#if meal.options.length > 1}
+            <fieldset class="compact-option-grid mb-5 grid grid-cols-1 gap-2 rounded-xl bg-stone-100 p-2 dark:bg-stone-950/60 sm:grid-cols-2">
+              <legend class="sr-only">Opciones para {meal.type}</legend>
+              {#each meal.options as opt, optIdx}
+                <label class="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition focus-within:ring-2 focus-within:ring-red-500 {selectedOptionIndex === optIdx ? 'border-red-500 bg-red-50 shadow-sm dark:bg-red-950/40' : 'border-transparent bg-white hover:border-stone-300 dark:bg-stone-800 dark:hover:border-stone-600'}">
+                  <input
+                    type="radio"
+                    name="meal-{dayIndex}-{meal.type}"
+                    class="peer sr-only"
+                    checked={selectedOptionIndex === optIdx}
+                    onchange={() => {
+                      setMealOptionIndex(appState.weekConfig, dayIndex, meal.type, optIdx, asException);
+                      invalidateShoppingList();
+                    }}
+                  />
+                  <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full border-2 bg-white transition dark:bg-stone-900 {selectedOptionIndex === optIdx ? 'border-red-600' : 'border-stone-300 dark:border-stone-500'}"><span class="size-2.5 rounded-full bg-red-600 transition {selectedOptionIndex === optIdx ? 'opacity-100' : 'opacity-0'}"></span></span>
+                  <span class="text-sm font-bold {selectedOptionIndex === optIdx ? 'text-red-800 dark:text-red-200' : 'text-stone-700 dark:text-stone-200'}">{opt.name || `Opción ${optIdx + 1}`}</span>
+                </label>
+              {/each}
+            </fieldset>
           {/if}
-          
-          {#each option.ingredient_lines as line, lineIndex}
-            {@const altKey = `${mealIndex}-${selectedOptionIndex}-${lineIndex}`}
-            
-            <div class="flex flex-col py-2 border-b border-gray-50 dark:border-gray-700/50 last:border-0 last:pb-0">
-              {#if line.is_alternatives}
-                {@const selectedAltIndex = getEffectiveAlternativeChoice(appState.weekConfig, dayIndex, altKey)}
-                <span class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Elegir una opción:</span>
-                <div class="flex flex-col gap-2 pl-2">
-                  
-                  {#each line.items as item, itemIndex}
-                    <label class="flex items-start gap-3 cursor-pointer group">
-                      <input 
-                        type="radio" 
-                        name="alt-{dayIndex}-{altKey}"
-                        class="mt-1 w-4 h-4 text-green-600 border-gray-300 focus:ring-green-500"
-                        checked={selectedAltIndex === itemIndex}
-                        onchange={() => setAlternativeChoice(appState.weekConfig, dayIndex, altKey, itemIndex, asException)}
-                      />
-                      <span class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed group-hover:text-gray-900 dark:group-hover:text-white">
-                        {formatItem(item)}
+
+          {#if option}
+            <div class="flex flex-col gap-4">
+              {#if option.name && option.name !== meal.type && !option.name.startsWith('OPCIÓN')}
+                <div class="text-sm font-bold text-brand-text">{option.name}</div>
+              {/if}
+
+              {#each option.ingredient_lines as line, lineIndex}
+                {@const altKey = alternativeKey(mealIndex, selectedOptionIndex, lineIndex)}
+
+                <div class="flex flex-col py-2 border-b border-gray-50 dark:border-gray-700/50 last:border-0 last:pb-0">
+                  {#if line.is_alternatives}
+                    {@const selectedAltIndex = selectedAlternative(altKey)}
+                    <span class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Elegir una opción:</span>
+                    <fieldset class="flex flex-col gap-2">
+                      <legend class="sr-only">Alternativas de ingredientes</legend>
+                      {#each line.items as item, itemIndex}
+                        <label class="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition focus-within:ring-2 focus-within:ring-red-500 {selectedAltIndex === itemIndex ? 'border-red-500 bg-red-50 dark:bg-red-950/40' : 'border-stone-200 bg-white hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800 dark:hover:border-stone-600'}">
+                          <input
+                            type="radio"
+                            name="alt-{dayIndex}-{altKey}"
+                            class="peer sr-only"
+                            checked={selectedAltIndex === itemIndex}
+                            onchange={() => {
+                              setAlternativeChoice(appState.weekConfig, dayIndex, altKey, itemIndex, asException);
+                              invalidateShoppingList();
+                            }}
+                          />
+                          <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center rounded-full border-2 bg-white transition dark:bg-stone-900 {selectedAltIndex === itemIndex ? 'border-red-600' : 'border-stone-300 dark:border-stone-500'}"><span class="size-2.5 rounded-full bg-red-600 transition {selectedAltIndex === itemIndex ? 'opacity-100' : 'opacity-0'}"></span></span>
+                          <span class="text-sm font-semibold leading-relaxed {selectedAltIndex === itemIndex ? 'text-red-800 dark:text-red-200' : 'text-stone-700 dark:text-stone-200'}">
+                            {formatIngredient(item)}
+                          </span>
+                        </label>
+                      {/each}
+                    </fieldset>
+                  {:else}
+                    <div class="flex items-start gap-3 pl-2">
+                      <div class="mt-1.5 w-1.5 h-1.5 rounded-full bg-gray-300 dark:bg-gray-600 shrink-0"></div>
+                      <span class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                        {line.items.map(formatIngredient).join(' + ')}
                       </span>
-                    </label>
-                  {/each}
+                    </div>
+                  {/if}
                 </div>
-              {:else}
-                <div class="flex items-start gap-3 pl-2">
-                  <div class="mt-1.5 w-1.5 h-1.5 rounded-full bg-gray-300 dark:bg-gray-600 shrink-0"></div>
-                  <span class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
-                    {#if line.is_combination || line.items.length > 1}
-                      {line.items.map((item: IngredientItem) => formatItem(item)).join(' + ')}
-                    {:else if line.items.length === 1}
-                      {formatItem(line.items[0])}
-                    {/if}
-                  </span>
-                </div>
+              {/each}
+
+              {#if option.description}
+                <RecipeInstructions text={option.description} />
               {/if}
             </div>
-          {/each}
-        </div>
+          {/if}
+          </div>
       {/if}
-    </div>
+    </section>
   {/each}
 </div>

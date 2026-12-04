@@ -1,3 +1,195 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand utilities (bg-brand, text-warm, ...) follow the light/dark variables below. */
+@theme inline {
+  --color-brand: var(--accent);
+  --color-brand-strong: var(--accent-strong);
+  --color-brand-soft: var(--accent-soft);
+  --color-brand-text: var(--accent-text);
+  --color-brand-line: color-mix(in srgb, var(--accent) 42%, var(--border));
+  --color-warm: var(--warm);
+  --color-warm-strong: var(--warm-strong);
+  --color-warm-soft: var(--warm-soft);
+  --color-warm-line: color-mix(in srgb, var(--warm) 45%, var(--border));
+}
+
+:root {
+  --app-bg: #f4f4f5;
+  --app-bg-soft: #ffffff;
+  --surface: rgba(255, 255, 255, 0.94);
+  --text-primary: #08080d;
+  --text-muted: #71717a;
+  --border: #e4e4e7;
+  --accent: #e33128;
+  --accent-strong: #bd241d;
+  --accent-soft: #fee5e3;
+  --accent-text: #a91f19;
+  --warm: #ef544b;
+  --warm-strong: #d92d24;
+  --warm-soft: #ffebe9;
+  --shadow-soft: 0 20px 60px rgba(15, 23, 42, 0.10);
+}
+
+:root.dark {
+  --app-bg: #050509;
+  --app-bg-soft: #0d0d12;
+  --surface: rgba(24, 24, 27, 0.88);
+  --text-primary: #fafafa;
+  --text-muted: #a1a1aa;
+  --border: rgba(255, 255, 255, 0.10);
+  --accent: #e83a31;
+  --accent-strong: #c92a22;
+  --accent-soft: rgba(137, 28, 23, 0.46);
+  --accent-text: #ffc8c4;
+  --warm: #f05a51;
+  --warm-strong: #e33128;
+  --warm-soft: rgba(137, 28, 23, 0.32);
+  --shadow-soft: 0 22px 70px rgba(0, 0, 0, 0.42);
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  background: var(--app-bg);
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  overflow-x: clip;
+  background:
+    radial-gradient(circle at top left, color-mix(in srgb, var(--accent) 22%, transparent) 0, transparent 28rem),
+    radial-gradient(circle at 90% 12%, color-mix(in srgb, var(--warm) 16%, transparent) 0, transparent 24rem),
+    linear-gradient(180deg, var(--app-bg-soft), var(--app-bg) 32rem);
+  color: var(--text-primary);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html.dark,
+html.dark body {
+  background-color: var(--app-bg);
+}
+
+button, input, summary {
+  transition-duration: 150ms;
+}
+
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+.app-shell {
+  background:
+    radial-gradient(circle at 8% -10%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 20rem),
+    radial-gradient(circle at 100% 8%, color-mix(in srgb, var(--warm) 18%, transparent), transparent 22rem),
+    linear-gradient(180deg, var(--app-bg-soft), var(--app-bg) 28rem);
+  color: var(--text-primary);
+}
+
+.app-surface {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(18px);
+}
+
+.app-accent-button {
+  background: linear-gradient(135deg, var(--accent), var(--warm-strong));
+  color: white;
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.app-accent-button:hover {
+  filter: brightness(1.06);
+}
+
+.compact-view .compact-week {
+  padding: 0.75rem;
+  border-radius: 1rem;
+}
+
+.compact-view .compact-week-header {
+  margin-bottom: 0.75rem;
+}
+
+.compact-view .compact-week-header h2,
+.compact-view .compact-day-detail-header h2 {
+  font-size: 1.125rem;
+}
+
+.compact-view .compact-week-header p:not(:first-child) {
+  display: none;
+}
+
+.compact-view .compact-day-detail {
+  border-radius: 1rem;
+}
+
+.compact-view .compact-day-detail-header,
+.compact-view .compact-day-body,
+.compact-view .compact-shopping-header {
+  padding: 0.75rem;
+}
+
+.compact-view .compact-day-controls {
+  padding: 0.5rem 0.75rem;
+}
+
+.compact-view .compact-meals {
+  gap: 0.5rem;
+}
+
+.compact-view .compact-meal-card {
+  border-radius: 0.75rem;
+}
+
+.compact-view .compact-meal-heading {
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.compact-view .compact-meal-heading > span:first-child {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.compact-view .compact-meal-body {
+  padding: 0.625rem;
+}
+
+.compact-view .compact-option-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem;
+}
+
+.compact-view .compact-option-grid label {
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+}
+
+.compact-view .compact-shopping {
+  border-radius: 1rem;
+}
+
+.compact-view .compact-shopping-item {
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .compact-view .compact-option-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
