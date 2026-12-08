@@ -41,18 +41,11 @@
       message = String(error);
     }
   }
-
-  async function systemShare() {
-    await prepareShare();
-    if (navigator.share && shareUrl) await navigator.share({ title: appState.activeListName, url: shareUrl });
-    else await navigator.clipboard.writeText(shareUrl);
-  }
 </script>
 
 {#if appState.activeListId || appState.shoppingList.length > 0}
   <section class="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-900">
-    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <button class="rounded-xl bg-brand px-3 py-2 text-sm font-bold text-white" onclick={systemShare}>Compartir</button>
+    <div class="grid grid-cols-3 gap-2">
       <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={prepareShare}>Mostrar QR</button>
       <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={downloadJson}>Guardar archivo</button>
       <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={() => fileInput?.click()}>Importar</button>

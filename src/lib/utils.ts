@@ -194,11 +194,13 @@ export function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+const spanishNumber = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: false });
+
 export function formatQuantity(qty: number | null, unit: string | null): string {
   if (qty === null && unit === null) return 'sin cantidad';
   if (qty === null) return unit ?? 'sin cantidad';
-  if (unit === null) return String(qty);
-  if (unit === 'g' || unit === 'ml') return `${qty} ${unit}`;
+  if (unit === null) return spanishNumber.format(qty);
+  if (unit === 'g' || unit === 'ml') return `${spanishNumber.format(qty)} ${unit}`;
   const plurals: Record<string, string> = {
     unidad: 'unidades',
     loncha: 'lonchas',
@@ -214,5 +216,5 @@ export function formatQuantity(qty: number | null, unit: string | null): string 
     vasito: 'vasitos',
     bola: 'bolas',
   };
-  return `${qty} ${qty === 1 ? unit : (plurals[unit] ?? unit)}`;
+  return `${spanishNumber.format(qty)} ${qty === 1 ? unit : (plurals[unit] ?? unit)}`;
 }

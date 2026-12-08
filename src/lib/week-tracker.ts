@@ -1,8 +1,10 @@
 import { appState } from './state.svelte';
 import { scheduleWorkspaceAutosave } from './workspace-controller';
-import type { CardioEntry } from './types';
+import type { CardioEntry, ClosedWeek, WeekTracker } from './types';
+import { cloneData } from './utils';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_HISTORY_LIMIT = 12;
 
 function weekdayIndex(date: Date): number {
   return (date.getDay() + 6) % 7;
@@ -10,6 +12,15 @@ function weekdayIndex(date: Date): number {
 
 function localCalendarDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
+}
+
+function weekStartDay(date: Date): number {
+  return localCalendarDay(date) - weekdayIndex(date);
+}
+
+function localMidnight(calendarDay: number): Date {
+  const utc = new Date(calendarDay * DAY_MS);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
 }
 
 function localDateKey(date: Date): string {
@@ -23,8 +34,8 @@ export function syncActiveDay(now = new Date()): boolean {
   const startedAt = new Date(appState.weekTracker.startedAt);
   if (!Number.isFinite(startedAt.getTime())) return false;
   const todayIndex = weekdayIndex(now);
-  const trackedWeekStart = localCalendarDay(startedAt) - weekdayIndex(startedAt);
-  const currentWeekStart = localCalendarDay(now) - todayIndex;
+  const trackedWeekStart = weekStartDay(startedAt);
+  const currentWeekStart = weekStartDay(now);
   const today = localDateKey(now);
   if (appState.weekTracker.autoDayDate !== today) {
     appState.weekTracker.autoDayDate = today;
@@ -32,6 +43,33 @@ export function syncActiveDay(now = new Date()): boolean {
     scheduleWorkspaceAutosave();
   }
   return currentWeekStart > trackedWeekStart;
+}
+
+const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/**
+ * Switching to automatic tracking follows the calendar from today. Manual tracking moves the
+ * week start with every chosen day, so keeping it could make the calendar close the week at once.
+ */
+export function followCalendar(now = new Date()): void {
+  appState.weekTracker.startedAt = now.toISOString();
+  appState.weekTracker.activeDayIndex = weekdayIndex(now);
+  appState.weekTracker.autoDayDate = localDateKey(now);
+  scheduleWorkspaceAutosave(0);
+}
+
+/** Whether the visible day is today. In manual tracking the chosen day stands for today. */
+export function isViewingToday(now = new Date()): boolean {
+  if (!appState.autoDay) return true;
+  const startedAt = new Date(appState.weekTracker.startedAt);
+  return appState.weekTracker.activeDayIndex === weekdayIndex(now)
+    && Number.isFinite(startedAt.getTime()) && weekStartDay(startedAt) === weekStartDay(now);
+}
+
+/** "el jueves" with automatic tracking, "el día 4" in manual tracking. */
+export function viewedDayName(): string {
+  const index = appState.weekTracker.activeDayIndex;
+  return appState.autoDay ? `el ${WEEKDAY_NAMES[index]}` : `el día ${index + 1}`;
 }
 
 export function setActiveDay(dayIndex: number, now = new Date()): void {
@@ -42,10 +80,25 @@ export function setActiveDay(dayIndex: number, now = new Date()): void {
   scheduleWorkspaceAutosave(0);
 }
 
+// With automatic tracking a closed week moves exactly one calendar week forward: closing on
+// Sunday starts the next Monday, so the calendar does not close the new week again a day later.
+// When the calendar is already further ahead, the new week is the current one.
+function nextWeekStart(now: Date): { startedAt: Date; activeDayIndex: number } {
+  const closing = new Date(appState.weekTracker.startedAt);
+  if (!appState.autoDay) return { startedAt: now, activeDayIndex: 0 };
+  const currentWeekStart = weekStartDay(now);
+  const following = Number.isFinite(closing.getTime()) ? weekStartDay(closing) + 7 : currentWeekStart;
+  if (following <= currentWeekStart) return { startedAt: now, activeDayIndex: weekdayIndex(now) };
+  return { startedAt: localMidnight(following), activeDayIndex: 0 };
+}
+
 export function startNextWeek(resetTraining = true, now = new Date()): void {
+  const closed: ClosedWeek = { ...cloneData(appState.weekTracker), closedAt: now.toISOString() };
+  const next = nextWeekStart(now);
+  appState.weekHistory = [closed, ...appState.weekHistory].slice(0, WEEK_HISTORY_LIMIT);
   appState.weekTracker = {
-    startedAt: now.toISOString(),
-    activeDayIndex: appState.autoDay ? weekdayIndex(now) : 0,
+    startedAt: next.startedAt.toISOString(),
+    activeDayIndex: next.activeDayIndex,
     autoDayDate: localDateKey(now),
     weekNumber: appState.weekTracker.weekNumber + 1,
     trainingWeights: resetTraining ? {} : appState.weekTracker.trainingWeights,
@@ -55,6 +108,46 @@ export function startNextWeek(resetTraining = true, now = new Date()): void {
     stepsByDay: resetTraining ? {} : appState.weekTracker.stepsByDay,
   };
   scheduleWorkspaceAutosave(0);
+}
+
+/** The week before the active one, if it was closed and can be reopened. */
+export function reopenableWeek(): ClosedWeek | null {
+  const previous = appState.weekHistory.find(week => !week.undone);
+  return previous && previous.weekNumber === appState.weekTracker.weekNumber - 1 ? previous : null;
+}
+
+function filled(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.some(filled);
+  return value !== null && typeof value === 'object' && Object.values(value).some(filled);
+}
+
+/** Whether anything was recorded in the active week since it started from `previous`. */
+export function recordedSince(previous: WeekTracker, current = appState.weekTracker): boolean {
+  const thisWeek = (records: Record<string, unknown> = {}) =>
+    Object.entries(records).some(([key, value]) => key.startsWith(`${current.weekNumber}:`) && filled(value));
+  const training = (tracker: WeekTracker) =>
+    JSON.stringify([tracker.trainingWeights, tracker.trainingRepetitions ?? {}, tracker.exerciseNotes ?? {}]);
+  const trainingChanged = filled([current.trainingWeights, current.trainingRepetitions, current.exerciseNotes])
+    && training(current) !== training(previous);
+  return thisWeek(current.stepsByDay) || thisWeek(current.cardioByDay) || trainingChanged;
+}
+
+/**
+ * Reopens the most recently closed week exactly as it was closed. The active week is dropped,
+ * or kept in the history as undone when something was already recorded in it.
+ */
+export function reopenPreviousWeek(now = new Date()): boolean {
+  const previous = reopenableWeek();
+  if (!previous) return false;
+  const active = appState.weekTracker;
+  const { closedAt: _closedAt, ...tracker } = cloneData(previous);
+  const history = appState.weekHistory.filter(week => week !== previous);
+  if (recordedSince(previous, active)) history.unshift({ ...cloneData(active), closedAt: now.toISOString(), undone: true });
+  appState.weekTracker = tracker;
+  appState.weekHistory = history.slice(0, WEEK_HISTORY_LIMIT);
+  scheduleWorkspaceAutosave(0);
+  return true;
 }
 
 export function seriesCount(value: string): number {
@@ -75,7 +168,13 @@ export function repetitionTargets(value: string, count: number): string[] {
   return Array.from({ length: count }, () => fallback);
 }
 
-export function setProgressValue(key: string, field: 'weight' | 'repetitions', seriesIndex: number, value: string): void {
+// Weight in kg up to 999 with two decimals; repetitions are whole numbers up to 999.
+const PROGRESS_VALUE = { weight: /^\d{1,3}(?:[.,]\d{1,2})?$/, repetitions: /^\d{1,3}$/ };
+
+/** Stores a weight or repetition count; returns false, storing nothing, for an invalid value. */
+export function setProgressValue(key: string, field: 'weight' | 'repetitions', seriesIndex: number, value: string): boolean {
+  value = value.trim();
+  if (value !== '' && !PROGRESS_VALUE[field].test(value)) return false;
   const store = field === 'weight'
     ? appState.weekTracker.trainingWeights
     : (appState.weekTracker.trainingRepetitions ??= {});
@@ -83,6 +182,7 @@ export function setProgressValue(key: string, field: 'weight' | 'repetitions', s
   values[seriesIndex] = value;
   store[key] = values;
   scheduleWorkspaceAutosave();
+  return true;
 }
 
 export function setExerciseNotes(key: string, value: string): void {

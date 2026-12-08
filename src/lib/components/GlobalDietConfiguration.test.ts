@@ -44,4 +44,9 @@ describe('GlobalDietConfiguration', () => {
     await waitFor(() => expect(dietTwoPanel.open).toBe(true));
     vi.unstubAllGlobals();
   });
+
+  it('opened from "Modificar día", changes apply to that day only', async () => {
+    render(GlobalDietConfiguration, { onComplete: vi.fn(), initialDayIndex: 2 });
+    expect((screen.getByRole('checkbox', { name: 'Excepción para este día' }) as HTMLInputElement).checked).toBe(true);
+  });
 });

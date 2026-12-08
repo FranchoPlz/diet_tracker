@@ -26,6 +26,7 @@ function migratePlan(plan: SavedPlan): SavedPlan {
     schemaVersion: 5,
     configured: plan.configured ?? true,
     weekTracker: createWeekTracker(plan.weekTracker),
+    weekHistory: plan.weekHistory ?? [],
   };
 }
 
@@ -47,6 +48,11 @@ export async function savePlan(plan: SavedPlan): Promise<void> {
   const portable = migratePlan(cloneData(plan));
   portable.updatedAt = new Date().toISOString();
   await (await database()).put('plans', portable);
+}
+
+export async function getPlan(id: string): Promise<SavedPlan | undefined> {
+  const plan = await (await database()).get('plans', id);
+  return plan && migratePlan(plan);
 }
 
 export async function listPlans(): Promise<SavedPlan[]> {

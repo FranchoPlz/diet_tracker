@@ -36,7 +36,10 @@
   <div class="space-y-3 p-3 sm:p-4">
     <WeekGrid onDayClick={(dayIndex) => selectedDayIndex = dayIndex} onCollapse={() => selectedDayIndex = null} {selectedDayIndex} />
     {#if selectedDayIndex !== null}
-      <DayDetail dayIndex={selectedDayIndex} onClose={() => selectedDayIndex = null} />
+      {#key selectedDayIndex}
+        <!-- From "Modificar día" the change is meant for that day only. -->
+        <DayDetail dayIndex={selectedDayIndex} initialExceptionMode={selectedDayIndex === initialDayIndex} onClose={() => selectedDayIndex = null} />
+      {/key}
     {/if}
     <div class="grid gap-3 xl:grid-cols-2">
     {#each dietNames as dietName, dietIndex}

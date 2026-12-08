@@ -2,6 +2,7 @@
   import { appState } from '$lib/state.svelte';
   import { downloadTrainingPdf } from '$lib/training-export';
   import { inferExerciseType } from '$lib/training-model';
+  import { isViewingToday, viewedDayName } from '$lib/week-tracker';
   import type { ExerciseRow, ExerciseType } from '$lib/types';
   import { flushWorkspaceAutosave, saveWorkspaceNow, scheduleWorkspaceAutosave } from '$lib/workspace-controller';
   import CardioForm from './CardioForm.svelte';
@@ -86,7 +87,7 @@
 <section class="app-surface overflow-hidden rounded-3xl border" aria-labelledby="training-title">
   <header class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-4 dark:border-stone-700 sm:px-6">
     <div class="min-w-0">
-      <p class="text-xs font-black uppercase tracking-[0.18em] text-warm">Entrenamiento de hoy</p>
+      <p class="text-xs font-black uppercase tracking-[0.18em] text-warm">{isViewingToday() ? 'Entrenamiento de hoy' : `Entrenamiento ${viewedDayName().replace(/^el /, 'del ')}`}</p>
       <h2 id="training-title" class="mt-1 overflow-wrap-anywhere text-2xl font-black">
         Día {dayIndex + 1}{day ? ` · ${day.title}` : ''}
       </h2>

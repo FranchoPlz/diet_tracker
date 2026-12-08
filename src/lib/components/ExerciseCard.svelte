@@ -133,10 +133,11 @@
                     inputmode="decimal"
                     min="0"
                     step="0.5"
-                    class="min-h-11 w-full rounded-xl border bg-transparent px-3"
+                    max="999"
+                    class="min-h-11 w-full rounded-xl border bg-transparent px-3 invalid:border-red-500 invalid:text-red-600"
                     value={values(key, 'weight')[seriesIndex] ?? ''}
                     oninput={(e) => setProgressValue(key, 'weight', seriesIndex, e.currentTarget.value)}
-                    onblur={() => void flushWorkspaceAutosave()}
+                    onblur={(e) => { e.currentTarget.value = values(key, 'weight')[seriesIndex] ?? ''; void flushWorkspaceAutosave(); }}
                   />
                 </label>
                 <label>
@@ -146,11 +147,12 @@
                     inputmode="numeric"
                     min="0"
                     step="1"
-                    class="min-h-11 w-full rounded-xl border bg-transparent px-3"
+                    max="999"
+                    class="min-h-11 w-full rounded-xl border bg-transparent px-3 invalid:border-red-500 invalid:text-red-600"
                     value={values(key, 'repetitions')[seriesIndex] ?? ''}
                     placeholder={targets[seriesIndex]}
                     oninput={(e) => setProgressValue(key, 'repetitions', seriesIndex, e.currentTarget.value)}
-                    onblur={() => void flushWorkspaceAutosave()}
+                    onblur={(e) => { e.currentTarget.value = values(key, 'repetitions')[seriesIndex] ?? ''; void flushWorkspaceAutosave(); }}
                   />
                 </label>
               </div>

@@ -37,7 +37,8 @@ export function calculateShoppingList(
   function addItem(item: IngredientItem): void {
     const name = item.name.toLowerCase().trim();
     const canonicalName = canonicalIngredientName(name);
-    const key = JSON.stringify([canonicalName, item.unit]);
+    // Plans name the same cheese with and without "queso": "Queso havarti light" and "Havarti light".
+    const key = JSON.stringify([canonicalName.replace(/^queso /, ''), item.unit]);
     let entry = aggregation.get(key);
 
     if (!entry) {
@@ -48,6 +49,8 @@ export function calculateShoppingList(
         count: 0,
       };
       aggregation.set(key, entry);
+    } else if (name.startsWith('queso ') !== entry.name.startsWith('queso ')) {
+      if (name.startsWith('queso ')) entry.name = name;
     } else if (name === canonicalName) {
       entry.name = name;
     }

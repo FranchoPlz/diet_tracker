@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { appState } from '$lib/state.svelte';
-  import { completeConfiguration, flushWorkspaceAutosave, selectActiveTab } from '$lib/workspace-controller';
+  import { completeConfiguration, flushWorkspaceAutosave, reloadIfChangedElsewhere, selectActiveTab } from '$lib/workspace-controller';
   import AppTabs from '$lib/components/AppTabs.svelte';
   import { calculateActivePlan } from '$lib/plan-controller';
   import type { AppTab } from '$lib/types';
@@ -20,7 +20,8 @@
   import TrainingPlanner from '$lib/components/TrainingPlanner.svelte';
   import WeekCloseDialog from '$lib/components/WeekCloseDialog.svelte';
   import { downloadTrainingPdf } from '$lib/training-export';
-  import { setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
+  import { hideToast, showToast } from '$lib/toast';
+  import { recordedSince, reopenableWeek, reopenPreviousWeek, setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
 
   let gestureStart = $state<{ x: number; y: number; target: EventTarget | null } | null>(null);
   let syncedPlanId = $state<string | null>(null);
@@ -62,12 +63,13 @@
 
   onMount(() => {
     const options = { passive: true, capture: true };
-    const resume = () => {
+    const resume = async () => {
       weekCloseSnoozed = false;
+      await reloadIfChangedElsewhere();
       syncCurrentDay();
     };
     const syncWhenVisible = () => {
-      if (document.visibilityState === 'visible') resume();
+      if (document.visibilityState === 'visible') void resume();
       else void flushWorkspaceAutosave();
     };
     const flush = () => { void flushWorkspaceAutosave(); };
@@ -103,13 +105,26 @@
   }
 
   async function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
+    if (!weekClosing) return; // a second tap on "Empezar semana" must not start another week
     weekClosing = false;
     if (exportTraining && appState.parsedData?.training) {
       await flushWorkspaceAutosave();
       downloadTrainingPdf(appState.parsedData.training, appState.weekTracker, appState.activePlanName);
     }
     startNextWeek(resetTraining);
+    showToast(`Semana ${appState.weekTracker.weekNumber} empezada`, { label: 'Deshacer', run: reopenWeek });
     if (modifyDiet) await selectActiveTab('diet');
+  }
+
+  function reopenWeek() {
+    const previous = reopenableWeek();
+    if (!previous) return;
+    const active = appState.weekTracker.weekNumber;
+    if (recordedSince(previous) && !confirm(`Ya hay registros en la semana ${active}. Volverás a la semana ${previous.weekNumber} y la ${active} quedará en Semanas anteriores.`)) return;
+    reopenPreviousWeek();
+    // The calendar may already be in the next week: do not ask to close it again until the app comes back.
+    weekCloseSnoozed = true;
+    showToast(`Has vuelto a la semana ${appState.weekTracker.weekNumber}`);
   }
 
   function selectDay(dayIndex: number) {
@@ -129,7 +144,7 @@
     if (!appState.parsedData) return;
     calculateActivePlan();
     await completeConfiguration();
-    appState.toast = 'Dieta guardada';
+    showToast('Dieta guardada');
     dietEditDayIndex = null;
   }
 
@@ -169,7 +184,7 @@
 
       <div id="panel-{appState.activeTab}" aria-labelledby="tab-{appState.activeTab}" class="mx-auto mt-4 max-w-[1480px] touch-pan-y space-y-4 px-3 sm:px-6 lg:px-8" role="tabpanel" tabindex="0">
         {#if appState.activeTab === 'home'}
-          <div class="space-y-4"><HomeOverview onResetWeek={closeWeek} /><DayNavigator onSelect={selectDay} onNext={nextDay} /><CurrentDayDiet onEdit={openException} /></div>
+          <div class="space-y-4"><HomeOverview onResetWeek={closeWeek} onReopenWeek={reopenWeek} /><DayNavigator onSelect={selectDay} onNext={nextDay} /><CurrentDayDiet onEdit={openException} /></div>
         {:else if appState.activeTab === 'diet'}
           <div class="space-y-5">
             {#key dietEditDayIndex}
@@ -196,8 +211,12 @@
     />
   {/if}
   {#if appState.toast}
-    <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-sm rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">
-      {appState.toast}
+    <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-sm items-center justify-center gap-3 rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">
+      <span>{appState.toast}</span>
+      {#if appState.toastAction}
+        {@const action = appState.toastAction}
+        <button type="button" class="min-h-11 rounded-xl px-3 font-black text-orange-300 underline" onclick={() => { const { run } = action; hideToast(); run(); }}>{action.label}</button>
+      {/if}
     </div>
   {/if}
 </main>

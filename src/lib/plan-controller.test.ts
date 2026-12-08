@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appState } from './state.svelte';
 import { calculateActivePlan, persistCurrentPlan, removePlan, restorePlan } from './plan-controller';
+import { savePlan } from './storage';
 import { createDefaultWeekConfig } from './utils';
-import { deletePlan, listPlans } from './storage';
+import { deletePlan, getPlan, listPlans } from './storage';
 import type { ParseResult, SavedPlan } from './types';
 
 const parsedData: ParseResult = {
@@ -25,6 +26,7 @@ beforeEach(() => {
   appState.activePlanId = null;
   appState.activePlanName = 'Semana abril';
   appState.configured = false;
+  appState.weekHistory = [];
 });
 
 describe('plan controller', () => {
@@ -35,6 +37,16 @@ describe('plan controller', () => {
     await restorePlan(saved);
     expect(appState.parsedData).toEqual(parsedData);
     expect(appState.configured).toBe(false);
+  });
+
+  it('keeps the closed weeks with the plan', async () => {
+    const closed = { startedAt: '2026-11-30T09:00:00.000Z', activeDayIndex: 6, weekNumber: 4, trainingWeights: { '0:0': ['30'] }, closedAt: '2026-12-06T20:00:00.000Z' };
+    appState.weekHistory = [closed];
+    const saved = await persistCurrentPlan();
+
+    appState.weekHistory = [];
+    await restorePlan((await listPlans()).find(plan => plan.id === saved.id)!);
+    expect(appState.weekHistory).toEqual([closed]);
   });
 
   it('normalizes legacy diet names before calculating a restored plan', async () => {
@@ -82,5 +94,19 @@ describe('plan controller', () => {
     expect(appState.activePlanId).toBeNull();
     expect(appState.parsedData).toBeNull();
     expect(appState.configured).toBe(false);
+  });
+
+  it('does not overwrite a plan another window saved later, and loads that version instead', async () => {
+    appState.weekTracker.weekNumber = 1;
+    const saved = await persistCurrentPlan();
+    // another window closes the week and saves
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await savePlan({ ...structuredClone(saved), weekTracker: { ...saved.weekTracker!, weekNumber: 2 } });
+    // this window, still on week 1, saves a change
+    appState.weekTracker.weekNumber = 1;
+    appState.weekTracker.trainingWeights = { '0:0': ['50'] };
+    await persistCurrentPlan();
+    expect((await getPlan(saved.id))?.weekTracker?.weekNumber).toBe(2);
+    expect(appState.weekTracker.weekNumber).toBe(2);
   });
 });

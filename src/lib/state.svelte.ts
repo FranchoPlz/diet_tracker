@@ -1,10 +1,11 @@
-import type { AppTab, ParseResult, WeekConfig, ShoppingListItem, SavedPlan, SavedShoppingList } from './types';
+import type { AppTab, ClosedWeek, ParseResult, WeekConfig, ShoppingListItem, SavedPlan, SavedShoppingList } from './types';
 import { createDefaultWeekConfig, createWeekTracker } from './utils';
 
 export const appState = $state({
   parsedData: null as ParseResult | null,
   weekConfig: createDefaultWeekConfig() as WeekConfig,
   weekTracker: createWeekTracker(),
+  weekHistory: [] as ClosedWeek[],
   shoppingList: [] as ShoppingListItem[],
   activeListId: null as string | null,
   activeListName: 'Lista de la semana',
@@ -24,4 +25,5 @@ export const appState = $state({
   error: null as string | null,
   saveStatus: 'saved' as 'saved' | 'saving' | 'error',
   toast: null as string | null,
+  toastAction: null as { label: string; run: () => void } | null,
 });
