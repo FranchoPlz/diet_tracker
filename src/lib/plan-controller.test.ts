@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appState } from './state.svelte';
 import { calculateActivePlan, persistCurrentPlan, removePlan, restorePlan } from './plan-controller';
+import { savePlan } from './storage';
 import { createDefaultWeekConfig } from './utils';
-import { deletePlan, listPlans } from './storage';
+import { deletePlan, getPlan, listPlans } from './storage';
 import type { ParseResult, SavedPlan } from './types';
 
 const parsedData: ParseResult = {
@@ -93,5 +94,19 @@ describe('plan controller', () => {
     expect(appState.activePlanId).toBeNull();
     expect(appState.parsedData).toBeNull();
     expect(appState.configured).toBe(false);
+  });
+
+  it('does not overwrite a plan another window saved later, and loads that version instead', async () => {
+    appState.weekTracker.weekNumber = 1;
+    const saved = await persistCurrentPlan();
+    // another window closes the week and saves
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await savePlan({ ...structuredClone(saved), weekTracker: { ...saved.weekTracker!, weekNumber: 2 } });
+    // this window, still on week 1, saves a change
+    appState.weekTracker.weekNumber = 1;
+    appState.weekTracker.trainingWeights = { '0:0': ['50'] };
+    await persistCurrentPlan();
+    expect((await getPlan(saved.id))?.weekTracker?.weekNumber).toBe(2);
+    expect(appState.weekTracker.weekNumber).toBe(2);
   });
 });

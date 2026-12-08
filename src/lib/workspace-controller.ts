@@ -1,4 +1,4 @@
-import { restorePlan, persistCurrentPlan } from './plan-controller';
+import { newerStoredPlan, restorePlan, persistCurrentPlan } from './plan-controller';
 import { showToast } from './toast';
 import { appState } from './state.svelte';
 import { getActivePlanId, getActiveTab, listPlans, listShoppingLists, setActivePlanId, setActiveTab } from './storage';
@@ -96,6 +96,15 @@ export async function saveWorkspaceNow(message?: string): Promise<SavedPlan | un
   const plan = await flushWorkspaceAutosave();
   if (message) showToast(message);
   return plan;
+}
+
+/** Coming back to this window: load the plan if another window changed it meanwhile. */
+export async function reloadIfChangedElsewhere(): Promise<void> {
+  if (autosaveTimer || pendingSave || saveRequested) return;
+  const newer = await newerStoredPlan();
+  if (!newer) return;
+  await restorePlan(newer);
+  appState.savedPlans = await listPlans();
 }
 
 export async function initializeWorkspace(): Promise<SavedPlan | null> {

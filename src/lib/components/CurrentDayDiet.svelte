@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isViewingToday, viewedDayName } from '$lib/week-tracker';
   import { appState } from '$lib/state.svelte';
   import { formatIngredient, resolveDayMeals } from '$lib/utils';
   import RecipeInstructions from './RecipeInstructions.svelte';
@@ -13,7 +14,7 @@
 <section class="app-surface overflow-hidden rounded-3xl border" aria-label={`Dieta del día ${dayIndex + 1}`}>
   <header class="flex items-center gap-3 border-b border-stone-200 px-4 py-4 dark:border-stone-700 sm:px-6">
     <div class="min-w-0 flex-1">
-      <h2 class="text-xl font-black uppercase tracking-tight text-warm">Hoy toca {day?.diet}</h2>
+      <h2 class="text-xl font-black uppercase tracking-tight text-warm">{isViewingToday() ? 'Hoy' : viewedDayName()} toca {day?.diet}</h2>
     </div>
     <button class="min-h-11 rounded-xl border border-stone-300 px-3 text-sm font-black dark:border-stone-600" onclick={() => onEdit(dayIndex)}>Modificar día</button>
   </header>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { appState } from '$lib/state.svelte';
-  import { completeConfiguration, flushWorkspaceAutosave, selectActiveTab } from '$lib/workspace-controller';
+  import { completeConfiguration, flushWorkspaceAutosave, reloadIfChangedElsewhere, selectActiveTab } from '$lib/workspace-controller';
   import AppTabs from '$lib/components/AppTabs.svelte';
   import { calculateActivePlan } from '$lib/plan-controller';
   import type { AppTab } from '$lib/types';
@@ -63,12 +63,13 @@
 
   onMount(() => {
     const options = { passive: true, capture: true };
-    const resume = () => {
+    const resume = async () => {
       weekCloseSnoozed = false;
+      await reloadIfChangedElsewhere();
       syncCurrentDay();
     };
     const syncWhenVisible = () => {
-      if (document.visibilityState === 'visible') resume();
+      if (document.visibilityState === 'visible') void resume();
       else void flushWorkspaceAutosave();
     };
     const flush = () => { void flushWorkspaceAutosave(); };

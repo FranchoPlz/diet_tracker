@@ -43,4 +43,12 @@ describe('ShoppingList', () => {
 
     expect((screen.getByRole('checkbox', { name: 'Marcar Arroz integral' }) as HTMLInputElement).checked).toBe(true);
   });
+
+  it('explains an empty list and lets you start one', async () => {
+    appState.shoppingList = [];
+    render(ShoppingList);
+    expect(screen.getByRole('heading', { name: 'Aún no hay lista de la compra' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Añadir producto' }));
+    expect(appState.shoppingList).toHaveLength(1);
+  });
 });

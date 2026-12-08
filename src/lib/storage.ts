@@ -50,6 +50,11 @@ export async function savePlan(plan: SavedPlan): Promise<void> {
   await (await database()).put('plans', portable);
 }
 
+export async function getPlan(id: string): Promise<SavedPlan | undefined> {
+  const plan = await (await database()).get('plans', id);
+  return plan && migratePlan(plan);
+}
+
 export async function listPlans(): Promise<SavedPlan[]> {
   return (await (await database()).getAllFromIndex('plans', 'updatedAt')).reverse().map(migratePlan);
 }

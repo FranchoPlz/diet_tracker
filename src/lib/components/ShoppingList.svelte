@@ -1,6 +1,6 @@
 <script lang="ts">
   import { appState } from '$lib/state.svelte';
-  import { scheduleWorkspaceAutosave } from '$lib/workspace-controller';
+  import { scheduleWorkspaceAutosave, selectActiveTab } from '$lib/workspace-controller';
   import { persistCurrentList } from '$lib/list-controller';
   import { SHOPPING_CATEGORIES, normalizeShoppingItem } from '$lib/shopping';
   import { formatQuantity } from '$lib/utils';
@@ -111,4 +111,16 @@
 
   </section>
   <ShareList />
+{:else}
+  <section class="rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-sm dark:border-stone-700 dark:bg-stone-900">
+    <p class="text-xs font-bold uppercase tracking-[0.2em] text-brand-text">En el supermercado</p>
+    <h2 class="mt-1 text-xl font-black text-stone-900 dark:text-white">Aún no hay lista de la compra</h2>
+    <p class="mt-2 text-sm text-stone-600 dark:text-stone-300">Guarda la dieta para calcularla con las comidas de la semana, o empieza una lista a mano.</p>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      {#if appState.parsedData}
+        <button type="button" class="app-accent-button min-h-11 rounded-xl px-4 text-sm font-black" onclick={() => void selectActiveTab('diet')}>Configurar la dieta</button>
+      {/if}
+      <button type="button" class="min-h-11 rounded-xl border border-stone-300 px-4 text-sm font-black dark:border-stone-600" onclick={addItem}>Añadir producto</button>
+    </div>
+  </section>
 {/if}

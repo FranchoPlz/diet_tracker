@@ -45,6 +45,33 @@ export function syncActiveDay(now = new Date()): boolean {
   return currentWeekStart > trackedWeekStart;
 }
 
+const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/**
+ * Switching to automatic tracking follows the calendar from today. Manual tracking moves the
+ * week start with every chosen day, so keeping it could make the calendar close the week at once.
+ */
+export function followCalendar(now = new Date()): void {
+  appState.weekTracker.startedAt = now.toISOString();
+  appState.weekTracker.activeDayIndex = weekdayIndex(now);
+  appState.weekTracker.autoDayDate = localDateKey(now);
+  scheduleWorkspaceAutosave(0);
+}
+
+/** Whether the visible day is today. In manual tracking the chosen day stands for today. */
+export function isViewingToday(now = new Date()): boolean {
+  if (!appState.autoDay) return true;
+  const startedAt = new Date(appState.weekTracker.startedAt);
+  return appState.weekTracker.activeDayIndex === weekdayIndex(now)
+    && Number.isFinite(startedAt.getTime()) && weekStartDay(startedAt) === weekStartDay(now);
+}
+
+/** "el jueves" with automatic tracking, "el día 4" in manual tracking. */
+export function viewedDayName(): string {
+  const index = appState.weekTracker.activeDayIndex;
+  return appState.autoDay ? `el ${WEEKDAY_NAMES[index]}` : `el día ${index + 1}`;
+}
+
 export function setActiveDay(dayIndex: number, now = new Date()): void {
   const nextDay = Math.max(0, Math.min(6, dayIndex));
   appState.weekTracker.activeDayIndex = nextDay;

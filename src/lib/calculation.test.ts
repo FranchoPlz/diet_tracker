@@ -4,6 +4,7 @@ import abrilFixture from '../../tests/fixtures/abril_golden.json';
 import type { DietPlan, IngredientLine, ParseResult } from './types';
 import { calculateShoppingList, canonicalIngredientName } from './calculation';
 import { createDefaultWeekConfig } from './utils';
+import { inferCategory } from './shopping';
 
 function dietWithComidaOptions(options: IngredientLine[][]): DietPlan {
   return {
@@ -171,5 +172,13 @@ describe('calculateShoppingList', () => {
     expect(shoppingList.map(item => item.name)).toEqual(
       [...shoppingList.map(item => item.name)].sort(),
     );
+  });
+
+  it('merges a cheese named with and without "queso" into one dairy item', () => {
+    const line = (name: string): IngredientLine => ({ items: [{ name, quantity: 150, unit: 'g', note: null }], is_alternatives: false, is_combination: false });
+    const items = calculateShoppingList({ diets: [dietWithComidaOptions([[line('Havarti light'), line('Queso havarti light')]])] }, oneDayConfig());
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ name: 'queso havarti light', quantity: 300, unit: 'g' });
+    expect(inferCategory('Havarti light')).toBe('Lácteos y huevos');
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { appState } from './state.svelte';
-import { recordedSince, reopenableWeek, reopenPreviousWeek, repetitionTargets, seriesCount, setActiveDay, setProgressValue, setSteps, startNextWeek, syncActiveDay } from './week-tracker';
+import { followCalendar, isViewingToday, recordedSince, reopenableWeek, reopenPreviousWeek, viewedDayName, repetitionTargets, seriesCount, setActiveDay, setProgressValue, setSteps, startNextWeek, syncActiveDay } from './week-tracker';
 
 describe('week tracker', () => {
   beforeEach(() => {
@@ -189,6 +189,47 @@ describe('week tracker', () => {
       startNextWeek(true, local('2026-12-06T21:00:00'));
       expect(appState.weekTracker.startedAt).toBe(local('2026-12-06T21:00:00').toISOString());
       expect(appState.weekTracker.activeDayIndex).toBe(0);
+    });
+  });
+
+  describe('switching from manual to automatic tracking', () => {
+    it('follows the calendar from today instead of closing the week', () => {
+      appState.autoDay = false;
+      appState.weekTracker = { startedAt: new Date(2026, 10, 30, 9).toISOString(), activeDayIndex: 0, weekNumber: 3, trainingWeights: {} };
+      setActiveDay(4, new Date(2026, 11, 8, 10)); // manual: Tuesday 8 Dec, picks day 5
+      appState.autoDay = true;
+      followCalendar(new Date(2026, 11, 8, 10, 1));
+      expect(appState.weekTracker.activeDayIndex).toBe(1);
+      expect(syncActiveDay(new Date(2026, 11, 8, 10, 5))).toBe(false);
+      expect(appState.weekTracker.weekNumber).toBe(3);
+    });
+  });
+
+  describe('naming the visible day', () => {
+    beforeEach(() => {
+      appState.autoDay = true;
+      appState.weekTracker = { startedAt: new Date(2026, 11, 7, 9).toISOString(), activeDayIndex: 1, weekNumber: 3, trainingWeights: {} };
+    });
+
+    it('is today only on today\'s weekday of the current week', () => {
+      const tuesday = new Date(2026, 11, 8, 10);
+      expect(isViewingToday(tuesday)).toBe(true);
+      appState.weekTracker.activeDayIndex = 3;
+      expect(isViewingToday(tuesday)).toBe(false);
+      expect(viewedDayName()).toBe('el jueves');
+    });
+
+    it('is not today when the week shown starts next Monday', () => {
+      appState.weekTracker.startedAt = new Date(2026, 11, 14).toISOString();
+      appState.weekTracker.activeDayIndex = 1;
+      expect(isViewingToday(new Date(2026, 11, 8, 10))).toBe(false);
+    });
+
+    it('in manual tracking the chosen day is today', () => {
+      appState.autoDay = false;
+      appState.weekTracker.activeDayIndex = 5;
+      expect(isViewingToday(new Date(2026, 11, 8, 10))).toBe(true);
+      expect(viewedDayName()).toBe('el día 6');
     });
   });
 });

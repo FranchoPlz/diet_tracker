@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DietPlan } from './types';
-import { createDefaultWeekConfig, resolveDayMeals, setAlternativeChoice, setDayDiet, setMealOptionIndex } from './utils';
+import { createDefaultWeekConfig, formatQuantity, resolveDayMeals, setAlternativeChoice, setDayDiet, setMealOptionIndex } from './utils';
 
 const diets: DietPlan[] = [
   { name: 'DIETA 1', intro: '', meals: [] },
@@ -62,5 +62,13 @@ describe('weekly selection', () => {
     const meals = resolveDayMeals(config, parsedDiets, 0);
 
     expect(meals.map(({ meal }) => meal.type)).toEqual(['DESAYUNO', 'ALMUERZO', 'COMIDA', 'CENA']);
+  });
+
+  it('writes quantities the Spanish way', () => {
+    expect(formatQuantity(1.5, 'unidad')).toBe('1,5 unidades');
+    expect(formatQuantity(0.25, 'g')).toBe('0,25 g');
+    expect(formatQuantity(1500, 'g')).toBe('1500 g');
+    expect(formatQuantity(1, 'unidad')).toBe('1 unidad');
+    expect(formatQuantity(2.5, null)).toBe('2,5');
   });
 });

@@ -1,4 +1,5 @@
 import { appState } from './state.svelte';
+import { followCalendar } from './week-tracker';
 
 export function initializePreferences(): void {
   appState.compactView = localStorage.getItem('compactView') === 'true';
@@ -21,6 +22,7 @@ export function setAskToModifyDiet(enabled: boolean): void {
 export function setAutoDay(enabled: boolean): void {
   appState.autoDay = enabled;
   localStorage.setItem('autoDay', String(enabled));
+  if (enabled && appState.parsedData) followCalendar();
 }
 
 export function setAlwaysShowExerciseIllustrations(enabled: boolean): void {

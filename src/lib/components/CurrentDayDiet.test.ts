@@ -7,6 +7,10 @@ import CurrentDayDiet from './CurrentDayDiet.svelte';
 
 describe('CurrentDayDiet', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 10)); // Monday 7 Dec 2026, local time
+    appState.autoDay = true;
+    appState.weekTracker.startedAt = new Date(2026, 11, 7, 9).toISOString();
     appState.weekTracker.activeDayIndex = 0;
     appState.weekConfig = createDefaultWeekConfig();
     appState.parsedData = {
@@ -18,7 +22,19 @@ describe('CurrentDayDiet', () => {
     };
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('says "hoy" only for today and names the day otherwise', () => {
+    render(CurrentDayDiet, { onEdit: vi.fn() });
+    expect(screen.getByRole('heading', { name: 'Hoy toca DIETA 1' })).toBeTruthy();
+    cleanup();
+    appState.weekTracker.activeDayIndex = 2;
+    render(CurrentDayDiet, { onEdit: vi.fn() });
+    expect(screen.getByRole('heading', { name: 'el miércoles toca DIETA 1' })).toBeTruthy();
+  });
 
   it('shows every meal collapsed and expands each one independently', async () => {
     render(CurrentDayDiet, { onEdit: vi.fn() });
