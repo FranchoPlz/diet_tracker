@@ -30,7 +30,8 @@ describe('ShoppingList', () => {
     expect((screen.getByRole('textbox', { name: 'Nombre de la lista' }) as HTMLInputElement).value).toBe('Lista calculada');
     expect(screen.getByRole('button', { name: 'Guardar lista' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mis listas' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Compartir' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull();
+    for (const name of ['Mostrar QR', 'Guardar archivo', 'Importar']) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Lista calculada' })).toBeTruthy();
   });
 
@@ -50,5 +51,34 @@ describe('ShoppingList', () => {
     expect(screen.getByRole('heading', { name: 'Aún no hay lista de la compra' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Añadir producto' }));
     expect(appState.shoppingList).toHaveLength(1);
+  });
+
+  it('gives a product back its name if it is left empty', async () => {
+    render(ShoppingList);
+    await fireEvent.click(screen.getByRole('button', { name: /Arroz 80 g/ }));
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Producto' }), { target: { value: '   ' } });
+    expect(screen.getByText('El producto necesita un nombre.')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
+    expect(appState.shoppingList[0].name).toBe('Arroz');
+  });
+
+  it('only stores quantities of zero or more', async () => {
+    render(ShoppingList);
+    await fireEvent.click(screen.getByRole('button', { name: /Arroz 80 g/ }));
+    const quantity = screen.getByRole('spinbutton', { name: 'Cantidad' });
+    await fireEvent.input(quantity, { target: { value: '-5' } });
+    expect(appState.shoppingList[0].quantity).toBe(80);
+    await fireEvent.input(quantity, { target: { value: '120' } });
+    expect(appState.shoppingList[0].quantity).toBe(120);
+  });
+
+  it('says when a search finds nothing or nothing is left to buy', async () => {
+    render(ShoppingList);
+    await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'pizza' } });
+    expect(screen.getByText('Ningún producto coincide con «pizza».')).toBeTruthy();
+    await fireEvent.input(screen.getByRole('searchbox'), { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar Arroz' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Solo pendientes' }));
+    expect(screen.getByText('No quedan productos pendientes.')).toBeTruthy();
   });
 });

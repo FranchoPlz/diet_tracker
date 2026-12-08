@@ -13,6 +13,7 @@
   let editingId = $state<string | null>(null);
 
   const checkedCount = $derived(appState.shoppingList.filter(item => item.checked).length);
+  const nothingShown = $derived(SHOPPING_CATEGORIES.every(category => visibleItems(category).length === 0));
 
   function visibleItems(category: ShoppingCategory) {
     return appState.shoppingList.filter(item => item.category === category
@@ -27,10 +28,31 @@
     scheduleWorkspaceAutosave();
   }
 
+  let nameBeforeEdit = '';
+
+  function startEditing(item: ShoppingListItem) {
+    finishEditing();
+    editingId = item.id;
+    nameBeforeEdit = item.name;
+  }
+
+  // A product never ends up without a name: an empty one gets back the name it had.
+  function finishEditing() {
+    const item = appState.shoppingList.find(candidate => candidate.id === editingId);
+    if (item && item.name !== item.name.trim()) updateItem(item.id, 'name', item.name.trim());
+    if (item && !item.name) updateItem(item.id, 'name', nameBeforeEdit);
+    editingId = null;
+  }
+
+  function setQuantity(item: ShoppingListItem, value: string) {
+    const quantity = value === '' ? null : Number(value);
+    if (quantity === null || (Number.isFinite(quantity) && quantity >= 0)) updateItem(item.id, 'quantity', quantity);
+  }
+
   function addItem() {
     const item = normalizeShoppingItem({ name: 'Nuevo producto', quantity: 1, unit: 'unidad', count: 1, custom: true });
     appState.shoppingList = [...appState.shoppingList, item];
-    editingId = item.id;
+    startEditing(item);
     scheduleWorkspaceAutosave();
   }
 
@@ -82,23 +104,24 @@
                    <label class="grid min-h-11 min-w-11 shrink-0 place-items-center"><input type="checkbox" bind:checked={item.checked} onchange={() => scheduleWorkspaceAutosave()} class="size-5 accent-teal-700" aria-label="Marcar {item.name}" /></label>
                   <div class="min-w-0 flex-1">
                     {#if editingId === item.id}
-                      <input value={item.name} oninput={(event) => updateItem(item.id, 'name', event.currentTarget.value)} class="w-full rounded-lg border border-stone-200 px-2 py-1 font-bold dark:border-stone-700 dark:bg-stone-800" aria-label="Producto" />
+                      <input value={item.name} oninput={(event) => updateItem(item.id, 'name', event.currentTarget.value)} class="w-full rounded-lg border border-stone-200 px-2 py-1 font-bold aria-invalid:border-red-500 dark:border-stone-700 dark:bg-stone-800" aria-label="Producto" aria-invalid={!item.name.trim()} />
+                      {#if !item.name.trim()}<p class="mt-1 text-xs font-bold text-red-600 dark:text-red-400">El producto necesita un nombre.</p>{/if}
                       <div class="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-                        <input type="number" step="any" value={item.quantity ?? ''} oninput={(event) => updateItem(item.id, 'quantity', event.currentTarget.value === '' ? null : Number(event.currentTarget.value))} class="min-w-0 rounded-lg border border-stone-200 px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-800" aria-label="Cantidad" />
+                        <input type="number" step="any" min="0" value={item.quantity ?? ''} oninput={(event) => setQuantity(item, event.currentTarget.value)} onblur={(event) => { event.currentTarget.value = String(item.quantity ?? ''); }} class="min-w-0 rounded-lg border border-stone-200 px-2 py-1 text-sm invalid:border-red-500 invalid:text-red-600 dark:border-stone-700 dark:bg-stone-800" aria-label="Cantidad" />
                         <input value={item.unit ?? ''} oninput={(event) => updateItem(item.id, 'unit', event.currentTarget.value || null)} class="min-w-0 rounded-lg border border-stone-200 px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-800" aria-label="Unidad" />
                         <select value={item.category} onchange={(event) => updateItem(item.id, 'category', event.currentTarget.value as ShoppingCategory)} class="col-span-2 min-w-0 max-w-full rounded-lg border border-stone-200 px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-800 sm:col-span-1" aria-label="Categoría">
                           {#each SHOPPING_CATEGORIES as choice}<option value={choice}>{choice}</option>{/each}
                         </select>
                       </div>
                     {:else}
-                      <button class="w-full text-left" onclick={() => editingId = item.id}>
+                      <button class="w-full text-left" onclick={() => startEditing(item)}>
                         <span class="block truncate font-bold capitalize {item.checked ? 'text-stone-400 line-through' : 'text-stone-800 dark:text-stone-100'}">{item.name}</span>
                         <span class="text-xs text-stone-500">{formatQuantity(item.quantity, item.unit)}</span>
                       </button>
                     {/if}
                   </div>
                   <div class="flex shrink-0 flex-col gap-1 sm:flex-row">
-                     <button class="min-h-11 min-w-11 rounded-lg px-2 text-xs font-bold text-brand-text hover:bg-teal-50" onclick={() => editingId = editingId === item.id ? null : item.id}>{editingId === item.id ? 'Listo' : 'Editar'}</button>
+                     <button class="min-h-11 min-w-11 rounded-lg px-2 text-xs font-bold text-brand-text hover:bg-teal-50" onclick={() => editingId === item.id ? finishEditing() : startEditing(item)}>{editingId === item.id ? 'Listo' : 'Editar'}</button>
                      <button class="min-h-11 min-w-11 rounded-lg px-2 text-xs font-bold text-red-500 hover:bg-red-50" onclick={() => removeItem(item.id)} aria-label="Eliminar {item.name}">×</button>
                   </div>
                 </div>
@@ -107,6 +130,11 @@
           </details>
         {/if}
       {/each}
+      {#if nothingShown && appState.shoppingList.length > 0}
+        <p class="px-5 py-8 text-center text-sm font-bold text-stone-500 dark:text-stone-400">
+          {search.trim() ? `Ningún producto coincide con «${search.trim()}».` : 'No quedan productos pendientes.'}
+        </p>
+      {/if}
     </div>
 
   </section>

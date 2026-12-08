@@ -168,7 +168,13 @@ export function repetitionTargets(value: string, count: number): string[] {
   return Array.from({ length: count }, () => fallback);
 }
 
-export function setProgressValue(key: string, field: 'weight' | 'repetitions', seriesIndex: number, value: string): void {
+// Weight in kg up to 999 with two decimals; repetitions are whole numbers up to 999.
+const PROGRESS_VALUE = { weight: /^\d{1,3}(?:[.,]\d{1,2})?$/, repetitions: /^\d{1,3}$/ };
+
+/** Stores a weight or repetition count; returns false, storing nothing, for an invalid value. */
+export function setProgressValue(key: string, field: 'weight' | 'repetitions', seriesIndex: number, value: string): boolean {
+  value = value.trim();
+  if (value !== '' && !PROGRESS_VALUE[field].test(value)) return false;
   const store = field === 'weight'
     ? appState.weekTracker.trainingWeights
     : (appState.weekTracker.trainingRepetitions ??= {});
@@ -176,6 +182,7 @@ export function setProgressValue(key: string, field: 'weight' | 'repetitions', s
   values[seriesIndex] = value;
   store[key] = values;
   scheduleWorkspaceAutosave();
+  return true;
 }
 
 export function setExerciseNotes(key: string, value: string): void {

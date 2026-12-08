@@ -232,4 +232,12 @@ describe('week tracker', () => {
       expect(viewedDayName()).toBe('el día 6');
     });
   });
+
+  it('stores only real weights and repetition counts', () => {
+    for (const weight of ['42.5', '42,5', '0', '999', '']) expect(setProgressValue('0:0', 'weight', 0, weight)).toBe(true);
+    for (const weight of ['-10', '1e5', '1000', '12.345', 'abc']) expect(setProgressValue('0:0', 'weight', 0, weight)).toBe(false);
+    expect(appState.weekTracker.trainingWeights['0:0']).toEqual(['']);
+    for (const reps of ['8', '12', '']) expect(setProgressValue('0:0', 'repetitions', 1, reps)).toBe(true);
+    for (const reps of ['8.5', '-3', '1e3', '1000']) expect(setProgressValue('0:0', 'repetitions', 1, reps)).toBe(false);
+  });
 });

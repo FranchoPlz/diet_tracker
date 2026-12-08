@@ -20,7 +20,8 @@
     <button type="button" class="grid min-h-11 min-w-11 place-items-center rounded-full border border-stone-300 text-xl font-black dark:border-stone-600" onclick={onClose} aria-label="Cerrar editor">×</button>
   </header>
   <form class="space-y-4" onsubmit={(event) => { event.preventDefault(); onSave(); }}>
-    <label class="block text-sm font-bold">Nombre<input bind:this={nameInput} class="mt-1 min-h-12 w-full rounded-xl border bg-white px-3 dark:bg-stone-900" bind:value={draft.exercise} required /></label>
+    <label class="block text-sm font-bold">Nombre<input bind:this={nameInput} class="mt-1 min-h-12 w-full rounded-xl border bg-white px-3 dark:bg-stone-900" bind:value={draft.exercise} required aria-describedby="exercise-name-help" />
+      {#if !draft.exercise.trim()}<span id="exercise-name-help" class="mt-1 block text-xs font-normal text-stone-500">Escribe un nombre para poder guardarlo.</span>{/if}</label>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="text-sm font-bold">Tipo<select class="mt-1 min-h-12 w-full rounded-xl border bg-white px-3 dark:bg-stone-900" bind:value={draft.type}><option value="strength">Fuerza</option><option value="cardio">Cardio</option><option value="warmup">Movilidad / calentamiento</option><option value="other">Otro</option></select></label>
       <label class="text-sm font-bold">Series<input type="number" min="1" max="20" class="mt-1 min-h-12 w-full rounded-xl border bg-white px-3 dark:bg-stone-900" bind:value={draft.series} /></label>
@@ -31,7 +32,7 @@
     <label class="block text-sm font-bold">Notas<textarea class="mt-1 min-h-24 w-full rounded-xl border bg-white p-3 dark:bg-stone-900" bind:value={draft.notes}></textarea></label>
     <div class="sticky bottom-0 flex gap-2 bg-[var(--surface)] pt-2">
       <button type="button" class="min-h-12 rounded-xl border px-4 font-black" onclick={onClose}>Cancelar</button>
-      <button type="submit" class="app-accent-button min-h-12 flex-1 rounded-xl font-black">{editing ? 'Guardar cambios' : 'Añadir ejercicio'}</button>
+      <button type="submit" class="app-accent-button min-h-12 flex-1 rounded-xl font-black disabled:opacity-50" disabled={!draft.exercise.trim()}>{editing ? 'Guardar cambios' : 'Añadir ejercicio'}</button>
     </div>
   </form>
 </BottomSheet>
