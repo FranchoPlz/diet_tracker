@@ -154,6 +154,13 @@ export interface WeekTracker {
   stepsByDay?: Record<string, string>;
 }
 
+/** A finished week, kept so it can be reviewed or reopened if it was closed by mistake. */
+export interface ClosedWeek extends WeekTracker {
+  closedAt: string;
+  /** Set when this week was set aside to reopen the one before it; it cannot be reopened. */
+  undone?: boolean;
+}
+
 export interface SavedPlan {
   id: string;
   schemaVersion: 1 | 2 | 3 | 4 | 5;
@@ -164,5 +171,7 @@ export interface SavedPlan {
   parsedData: ParseResult;
   weekConfig: WeekConfig;
   weekTracker?: WeekTracker;
+  /** Closed weeks, most recent first. */
+  weekHistory?: ClosedWeek[];
   shoppingListId?: string;
 }

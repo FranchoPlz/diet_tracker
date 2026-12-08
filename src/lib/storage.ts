@@ -26,6 +26,7 @@ function migratePlan(plan: SavedPlan): SavedPlan {
     schemaVersion: 5,
     configured: plan.configured ?? true,
     weekTracker: createWeekTracker(plan.weekTracker),
+    weekHistory: plan.weekHistory ?? [],
   };
 }
 

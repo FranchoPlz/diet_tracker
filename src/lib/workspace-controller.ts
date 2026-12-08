@@ -1,4 +1,5 @@
 import { restorePlan, persistCurrentPlan } from './plan-controller';
+import { showToast } from './toast';
 import { appState } from './state.svelte';
 import { getActivePlanId, getActiveTab, listPlans, listShoppingLists, setActivePlanId, setActiveTab } from './storage';
 import type { AppTab, ParseResult, SavedPlan } from './types';
@@ -22,6 +23,7 @@ export async function createWorkspaceFromDocument(result: ParseResult, sourceNam
   appState.parsedData = parsedData;
   appState.weekConfig = createDefaultWeekConfig();
   appState.weekTracker = createWeekTracker();
+  appState.weekHistory = [];
   appState.shoppingList = [];
   appState.activeListId = null;
   appState.activeListName = `${sourceLabel(sourceName)} - compra`;
@@ -92,7 +94,7 @@ export async function saveWorkspaceNow(message?: string): Promise<SavedPlan | un
   if (!appState.parsedData || !appState.activePlanId) return undefined;
   saveRequested = true;
   const plan = await flushWorkspaceAutosave();
-  if (message) appState.toast = message;
+  if (message) showToast(message);
   return plan;
 }
 

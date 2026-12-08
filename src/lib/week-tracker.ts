@@ -1,8 +1,10 @@
 import { appState } from './state.svelte';
 import { scheduleWorkspaceAutosave } from './workspace-controller';
-import type { CardioEntry } from './types';
+import type { CardioEntry, ClosedWeek, WeekTracker } from './types';
+import { cloneData } from './utils';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_HISTORY_LIMIT = 12;
 
 function weekdayIndex(date: Date): number {
   return (date.getDay() + 6) % 7;
@@ -43,6 +45,8 @@ export function setActiveDay(dayIndex: number, now = new Date()): void {
 }
 
 export function startNextWeek(resetTraining = true, now = new Date()): void {
+  const closed: ClosedWeek = { ...cloneData(appState.weekTracker), closedAt: now.toISOString() };
+  appState.weekHistory = [closed, ...appState.weekHistory].slice(0, WEEK_HISTORY_LIMIT);
   appState.weekTracker = {
     startedAt: now.toISOString(),
     activeDayIndex: appState.autoDay ? weekdayIndex(now) : 0,
@@ -55,6 +59,46 @@ export function startNextWeek(resetTraining = true, now = new Date()): void {
     stepsByDay: resetTraining ? {} : appState.weekTracker.stepsByDay,
   };
   scheduleWorkspaceAutosave(0);
+}
+
+/** The week before the active one, if it was closed and can be reopened. */
+export function reopenableWeek(): ClosedWeek | null {
+  const previous = appState.weekHistory.find(week => !week.undone);
+  return previous && previous.weekNumber === appState.weekTracker.weekNumber - 1 ? previous : null;
+}
+
+function filled(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.some(filled);
+  return value !== null && typeof value === 'object' && Object.values(value).some(filled);
+}
+
+/** Whether anything was recorded in the active week since it started from `previous`. */
+export function recordedSince(previous: WeekTracker, current = appState.weekTracker): boolean {
+  const thisWeek = (records: Record<string, unknown> = {}) =>
+    Object.entries(records).some(([key, value]) => key.startsWith(`${current.weekNumber}:`) && filled(value));
+  const training = (tracker: WeekTracker) =>
+    JSON.stringify([tracker.trainingWeights, tracker.trainingRepetitions ?? {}, tracker.exerciseNotes ?? {}]);
+  const trainingChanged = filled([current.trainingWeights, current.trainingRepetitions, current.exerciseNotes])
+    && training(current) !== training(previous);
+  return thisWeek(current.stepsByDay) || thisWeek(current.cardioByDay) || trainingChanged;
+}
+
+/**
+ * Reopens the most recently closed week exactly as it was closed. The active week is dropped,
+ * or kept in the history as undone when something was already recorded in it.
+ */
+export function reopenPreviousWeek(now = new Date()): boolean {
+  const previous = reopenableWeek();
+  if (!previous) return false;
+  const active = appState.weekTracker;
+  const { closedAt: _closedAt, ...tracker } = cloneData(previous);
+  const history = appState.weekHistory.filter(week => week !== previous);
+  if (recordedSince(previous, active)) history.unshift({ ...cloneData(active), closedAt: now.toISOString(), undone: true });
+  appState.weekTracker = tracker;
+  appState.weekHistory = history.slice(0, WEEK_HISTORY_LIMIT);
+  scheduleWorkspaceAutosave(0);
+  return true;
 }
 
 export function seriesCount(value: string): number {

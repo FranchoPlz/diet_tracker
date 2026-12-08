@@ -20,6 +20,7 @@ function createPlan(name: string): SavedPlan {
     parsedData: cloneData(appState.parsedData),
     weekConfig: cloneData(appState.weekConfig),
     weekTracker: cloneData(appState.weekTracker),
+    weekHistory: cloneData(appState.weekHistory),
   };
 }
 
@@ -38,6 +39,7 @@ export async function persistCurrentPlan(): Promise<SavedPlan> {
   plan.parsedData = cloneData(appState.parsedData);
   plan.weekConfig = cloneData(appState.weekConfig);
   plan.weekTracker = cloneData(appState.weekTracker);
+  plan.weekHistory = cloneData(appState.weekHistory);
   if (appState.shoppingList.length > 0 || appState.activeListId) {
     plan.shoppingListId = (await persistCurrentList()).id;
   } else {
@@ -62,6 +64,7 @@ export async function restorePlan(plan: SavedPlan): Promise<void> {
   for (const diet of appState.parsedData.diets) diet.name = diet.name.trim().replace(/\s+/g, ' ').toUpperCase();
   appState.weekConfig = cloneData(plan.weekConfig);
   appState.weekTracker = plan.weekTracker ? cloneData(plan.weekTracker) : createWeekTracker();
+  appState.weekHistory = cloneData(plan.weekHistory ?? []);
   if (appState.parsedData.training) migrateLegacyProgress(appState.parsedData.training, appState.weekTracker);
   appState.error = null;
   await setActivePlanId(plan.id);
@@ -133,6 +136,7 @@ export async function removePlan(id: string): Promise<void> {
   appState.parsedData = null;
   appState.weekConfig = createDefaultWeekConfig();
   appState.weekTracker = createWeekTracker();
+  appState.weekHistory = [];
   appState.activePlanId = null;
   appState.activePlanName = 'Mi plan semanal';
   appState.configured = false;

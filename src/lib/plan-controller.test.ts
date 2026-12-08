@@ -25,6 +25,7 @@ beforeEach(() => {
   appState.activePlanId = null;
   appState.activePlanName = 'Semana abril';
   appState.configured = false;
+  appState.weekHistory = [];
 });
 
 describe('plan controller', () => {
@@ -35,6 +36,16 @@ describe('plan controller', () => {
     await restorePlan(saved);
     expect(appState.parsedData).toEqual(parsedData);
     expect(appState.configured).toBe(false);
+  });
+
+  it('keeps the closed weeks with the plan', async () => {
+    const closed = { startedAt: '2026-11-30T09:00:00.000Z', activeDayIndex: 6, weekNumber: 4, trainingWeights: { '0:0': ['30'] }, closedAt: '2026-12-06T20:00:00.000Z' };
+    appState.weekHistory = [closed];
+    const saved = await persistCurrentPlan();
+
+    appState.weekHistory = [];
+    await restorePlan((await listPlans()).find(plan => plan.id === saved.id)!);
+    expect(appState.weekHistory).toEqual([closed]);
   });
 
   it('normalizes legacy diet names before calculating a restored plan', async () => {
