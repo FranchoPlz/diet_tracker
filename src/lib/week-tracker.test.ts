@@ -135,4 +135,60 @@ describe('week tracker', () => {
       expect(reopenableWeek()).toBeNull();
     });
   });
+
+  describe('closing a week moves one calendar week forward', () => {
+    // Week 5 started on Monday 30 Nov 2026; times are local.
+    const local = (value: string) => new Date(value);
+    beforeEach(() => {
+      appState.weekTracker = { startedAt: local('2026-11-30T09:00:00').toISOString(), activeDayIndex: 0, weekNumber: 5, trainingWeights: {} };
+    });
+
+    const followWeeks = () => {
+      const asked: string[] = [];
+      for (const morning of ['2026-12-07T08:00:00', '2026-12-08T08:00:00', '2026-12-14T08:00:00']) {
+        if (syncActiveDay(local(morning))) {
+          asked.push(morning.slice(0, 10));
+          startNextWeek(true, local(morning));
+        }
+      }
+      return asked;
+    };
+
+    it.each([
+      ['on Sunday night with "Cerrar semana"', '2026-12-06T21:00:00'],
+      ['on Saturday with "Reiniciar semana manualmente"', '2026-12-05T12:00:00'],
+    ])('closed early %s, the next week starts on Monday and is not closed again', (_, closeAt) => {
+      syncActiveDay(local(closeAt));
+      startNextWeek(true, local(closeAt));
+      expect(appState.weekTracker.weekNumber).toBe(6);
+      expect(appState.weekTracker.activeDayIndex).toBe(0);
+      expect(syncActiveDay(local(closeAt))).toBe(false);
+      expect(followWeeks()).toEqual(['2026-12-14']);
+      expect(appState.weekTracker.weekNumber).toBe(7);
+    });
+
+    it('closed when the calendar already moved on, the new week is the current one', () => {
+      expect(syncActiveDay(local('2026-12-07T08:00:00'))).toBe(true);
+      startNextWeek(true, local('2026-12-07T08:00:00'));
+      expect(appState.weekTracker.weekNumber).toBe(6);
+      expect(followWeeks()).toEqual(['2026-12-14']);
+      expect(appState.weekTracker.weekNumber).toBe(7);
+    });
+
+    it('two early closes in a row move two weeks, never more', () => {
+      startNextWeek(true, local('2026-12-06T21:00:00'));
+      startNextWeek(true, local('2026-12-06T21:05:00'));
+      expect(appState.weekTracker.weekNumber).toBe(7);
+      expect(syncActiveDay(local('2026-12-07T08:00:00'))).toBe(false);
+      expect(syncActiveDay(local('2026-12-14T08:00:00'))).toBe(false);
+      expect(syncActiveDay(local('2026-12-21T08:00:00'))).toBe(true);
+    });
+
+    it('manual tracking is unchanged: the new week starts at day 1 now', () => {
+      appState.autoDay = false;
+      startNextWeek(true, local('2026-12-06T21:00:00'));
+      expect(appState.weekTracker.startedAt).toBe(local('2026-12-06T21:00:00').toISOString());
+      expect(appState.weekTracker.activeDayIndex).toBe(0);
+    });
+  });
 });

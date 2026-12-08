@@ -104,6 +104,7 @@
   }
 
   async function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
+    if (!weekClosing) return; // a second tap on "Empezar semana" must not start another week
     weekClosing = false;
     if (exportTraining && appState.parsedData?.training) {
       await flushWorkspaceAutosave();
