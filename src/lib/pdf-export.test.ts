@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import abrilFixture from '../../tests/fixtures/abril_golden.json';
 import type { ParseResult } from './types';
 import { createPlanPdfBytes } from './pdf-export';
+import { createShoppingPdfBytes } from './shopping-export';
+import { normalizeShoppingItem } from './shopping';
 import { buildExportPayload } from './utils';
 import { createDefaultWeekConfig } from './utils';
 
@@ -117,5 +119,35 @@ describe('PDF plan export', () => {
     expect(pages[1]).toContain('ALMUERZO ingrediente 1');
     expect(pages[1]).toContain('CENA ingrediente 5');
     expect(pages[1]).not.toContain('continuacion');
+  });
+});
+
+describe('PDF shopping list export', () => {
+  it('lists every product under its category with its quantity and checked state', async () => {
+    const items = [
+      normalizeShoppingItem({ name: 'manzana', quantity: 1.5, unit: 'kg', count: 1 }),
+      normalizeShoppingItem({ name: 'yogur natural', quantity: 4, unit: 'unidades', count: 1, checked: true }),
+      normalizeShoppingItem({ name: 'arroz', quantity: 500, unit: 'g', count: 1 }),
+    ];
+    const text = await extractText(createShoppingPdfBytes('Compra semana', items, new Date('2026-12-10T12:00:00Z')));
+
+    expect(text).toContain('Compra semana');
+    expect(text).toContain('3 productos');
+    expect(text).toContain('FRUTA Y VERDURA · 1');
+    expect(text).toContain('LÁCTEOS Y HUEVOS · 1');
+    expect(text).toContain('DESPENSA · 1');
+    expect(text).toMatch(/Manzana\s+1,5 kg/);
+    expect(text).toContain('Yogur natural');
+    expect(text).toContain('500 g');
+    expect(text.indexOf('FRUTA Y VERDURA')).toBeLessThan(text.indexOf('LÁCTEOS'));
+  });
+
+  it('continues long lists on new pages without losing products', async () => {
+    const items = Array.from({ length: 80 }, (_, index) => normalizeShoppingItem({ name: `producto ${index + 1}`, quantity: 1, unit: 'unidad', count: 1, category: 'Otros' }));
+    const pages = await extractPages(createShoppingPdfBytes('Larga', items));
+
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[1]).toContain('OTROS (continuacion)');
+    for (let index = 1; index <= 80; index += 1) expect(pages.join('\n')).toMatch(new RegExp(`Producto ${index}\\b`));
   });
 });

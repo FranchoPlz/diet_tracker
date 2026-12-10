@@ -15,22 +15,22 @@ interface ExportPayload {
   days: ExportDay[];
 }
 
-const PAGE_WIDTH = 595.28;
-const PAGE_HEIGHT = 841.89;
-const MARGIN = 42;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
+export const PAGE_WIDTH = 595.28;
+export const PAGE_HEIGHT = 841.89;
+export const MARGIN = 42;
+export const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
 const ROW_PADDING = 6;
-const FOOTER_TOP = MARGIN + 24;
-const PAGE_START_Y = PAGE_HEIGHT - MARGIN;
-const FIRST_PAGE_START_Y = PAGE_HEIGHT - 134;
+export const FOOTER_TOP = MARGIN + 24;
+export const PAGE_START_Y = PAGE_HEIGHT - MARGIN;
+export const FIRST_PAGE_START_Y = PAGE_HEIGHT - 134;
 
 interface PdfPage {
   content: string;
 }
 
-type PdfColor = [number, number, number];
+export type PdfColor = [number, number, number];
 
-const COLORS = {
+export const COLORS = {
   ink: [0.08, 0.08, 0.09] as PdfColor,
   muted: [0.34, 0.34, 0.38] as PdfColor,
   border: [0.82, 0.82, 0.85] as PdfColor,
@@ -60,7 +60,7 @@ function toBytes(value: string): Uint8Array {
   return Uint8Array.from(value, character => character.charCodeAt(0) & 0xff);
 }
 
-function wrapText(text: string, maxChars: number): string[] {
+export function wrapText(text: string, maxChars: number): string[] {
   const words = normalizeText(text).split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
@@ -96,20 +96,68 @@ function colorCommand(color: PdfColor, operator: 'rg' | 'RG'): string {
   return `${color.join(' ')} ${operator}`;
 }
 
-function textCommand(text: string, x: number, y: number, size: number, font = 'F1', color = COLORS.ink): string {
+export function textCommand(text: string, x: number, y: number, size: number, font = 'F1', color = COLORS.ink): string {
   return `${colorCommand(color, 'rg')} BT /${font} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${pdfString(text)} Tj ET\n`;
 }
 
-function fillRect(x: number, y: number, width: number, height: number, color: PdfColor): string {
+export function fillRect(x: number, y: number, width: number, height: number, color: PdfColor): string {
   return `${colorCommand(color, 'rg')} ${x.toFixed(2)} ${y.toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)} re f\n`;
 }
 
-function strokeRect(x: number, y: number, width: number, height: number, color: PdfColor, lineWidth = 0.6): string {
+export function strokeRect(x: number, y: number, width: number, height: number, color: PdfColor, lineWidth = 0.6): string {
   return `${colorCommand(color, 'RG')} ${lineWidth} w ${x.toFixed(2)} ${y.toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)} re S\n`;
 }
 
-function strokeLine(x1: number, y1: number, x2: number, y2: number, color: PdfColor, lineWidth = 0.5): string {
+export function strokeLine(x1: number, y1: number, x2: number, y2: number, color: PdfColor, lineWidth = 0.5): string {
   return `${colorCommand(color, 'RG')} ${lineWidth} w ${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S\n`;
+}
+
+/** The dark title band at the top of the first page, shared by every exported PDF. */
+export function documentHeader(title: string, subtitle: string): string {
+  return fillRect(0, PAGE_HEIGHT - 108, PAGE_WIDTH, 108, COLORS.header)
+    + fillRect(0, PAGE_HEIGHT - 108, PAGE_WIDTH, 7, COLORS.orange)
+    + textCommand(title, MARGIN, PAGE_HEIGHT - 58, 22, 'F2', COLORS.white)
+    + textCommand(subtitle, MARGIN, PAGE_HEIGHT - 82, 10, 'F1', [0.88, 0.88, 0.90]);
+}
+
+function drawFooter(pageNumber: number): string {
+  return `${strokeLine(MARGIN, 31, PAGE_WIDTH - MARGIN, 31, COLORS.border)}${textCommand(`Pagina ${pageNumber}`, PAGE_WIDTH - MARGIN - 54, 18, 8, 'F1', COLORS.muted)}`;
+}
+
+/** Builds an A4 PDF file from each page's drawing commands, adding the page footers. */
+export function assemblePdf(pageContents: string[]): Uint8Array {
+  const pages: PdfPage[] = pageContents.map((content, index) => ({ content: content + drawFooter(index + 1) }));
+  const objects: string[] = [];
+  const catalogId = 1;
+  const pagesId = 2;
+  const fontRegularId = 3;
+  const fontBoldId = 4;
+  const firstPageId = 5;
+  const contentStartId = firstPageId + pages.length;
+  const pageIds = pages.map((_, index) => firstPageId + index);
+  const contentIds = pages.map((_, index) => contentStartId + index);
+
+  objects[catalogId] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[pagesId] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`;
+  objects[fontRegularId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objects[fontBoldId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+
+  for (const [index, page] of pages.entries()) {
+    objects[pageIds[index]] = `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentIds[index]} 0 R >>`;
+    objects[contentIds[index]] = `<< /Length ${toBytes(page.content).length} >>\nstream\n${page.content}endstream`;
+  }
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id += 1) {
+    offsets[id] = toBytes(pdf).length;
+    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+  }
+  const xrefOffset = toBytes(pdf).length;
+  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id += 1) pdf += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return toBytes(pdf);
 }
 
 export function createPlanPdfBytes(payload: ExportPayload, title = 'Plan semanal'): Uint8Array {
@@ -127,15 +175,8 @@ export function createPlanPdfBytes(payload: ExportPayload, title = 'Plan semanal
     if (y - height < FOOTER_TOP) newPage();
   }
 
-  function drawFooter(pageNumber: number): string {
-    return `${strokeLine(MARGIN, 31, PAGE_WIDTH - MARGIN, 31, COLORS.border)}${textCommand(`Pagina ${pageNumber}`, PAGE_WIDTH - MARGIN - 54, 18, 8, 'F1', COLORS.muted)}`;
-  }
-
   function drawDocumentHeader(): void {
-    content += fillRect(0, PAGE_HEIGHT - 108, PAGE_WIDTH, 108, COLORS.header);
-    content += fillRect(0, PAGE_HEIGHT - 108, PAGE_WIDTH, 7, COLORS.orange);
-    content += textCommand(title, MARGIN, PAGE_HEIGHT - 58, 22, 'F2', COLORS.white);
-    content += textCommand(`Resumen semanal · ${new Date(payload.generated_at).toLocaleDateString('es-ES')}`, MARGIN, PAGE_HEIGHT - 82, 10, 'F1', [0.88, 0.88, 0.90]);
+    content += documentHeader(title, `Resumen semanal · ${new Date(payload.generated_at).toLocaleDateString('es-ES')}`);
     y = FIRST_PAGE_START_Y;
   }
 
@@ -206,39 +247,7 @@ export function createPlanPdfBytes(payload: ExportPayload, title = 'Plan semanal
   }
 
   if (content) pages.push({ content });
-  pages.forEach((page, index) => page.content += drawFooter(index + 1));
-
-  const objects: string[] = [];
-  const catalogId = 1;
-  const pagesId = 2;
-  const fontRegularId = 3;
-  const fontBoldId = 4;
-  const firstPageId = 5;
-  const contentStartId = firstPageId + pages.length;
-  const pageIds = pages.map((_, index) => firstPageId + index);
-  const contentIds = pages.map((_, index) => contentStartId + index);
-
-  objects[catalogId] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objects[pagesId] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`;
-  objects[fontRegularId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-  objects[fontBoldId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-
-  for (const [index, page] of pages.entries()) {
-    objects[pageIds[index]] = `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentIds[index]} 0 R >>`;
-    objects[contentIds[index]] = `<< /Length ${toBytes(page.content).length} >>\nstream\n${page.content}endstream`;
-  }
-
-  let pdf = '%PDF-1.4\n';
-  const offsets = [0];
-  for (let id = 1; id < objects.length; id += 1) {
-    offsets[id] = toBytes(pdf).length;
-    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
-  }
-  const xrefOffset = toBytes(pdf).length;
-  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-  for (let id = 1; id < objects.length; id += 1) pdf += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
-  pdf += `trailer\n<< /Size ${objects.length} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  return toBytes(pdf);
+  return assemblePdf(pages.map(page => page.content));
 }
 
 export function createPlanPdfBlob(payload: ExportPayload, title?: string): Blob {
