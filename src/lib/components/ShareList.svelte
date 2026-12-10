@@ -1,9 +1,9 @@
 <script lang="ts">
   import { appState } from '$lib/state.svelte';
   import { applyList, initializeLists, persistCurrentList } from '$lib/list-controller';
-  import { buildShareUrl, createListEnvelope, parseListFile } from '$lib/share';
+  import { buildShareUrl, parseListFile } from '$lib/share';
+  import { downloadShoppingPdf } from '$lib/shopping-export';
   import { saveShoppingList } from '$lib/storage';
-  import { downloadBlob, fileSlug } from '$lib/utils';
 
   let shareUrl = $state('');
   let qrMarkup = $state('');
@@ -18,14 +18,12 @@
       qrMarkup = renderSVG(shareUrl, { ecc: 'L', border: 2 });
     } else {
       qrMarkup = '';
-      message = 'La lista es demasiado grande para un QR fiable. Usa el archivo JSON.';
+      message = 'La lista es demasiado grande para un QR fiable.';
     }
   }
 
-  async function downloadJson() {
-    const list = await persistCurrentList();
-    const blob = new Blob([JSON.stringify(createListEnvelope(list), null, 2)], { type: 'application/json' });
-    downloadBlob(blob, `${fileSlug(list.name) || 'lista'}.diet-list.json`);
+  function downloadPdf() {
+    downloadShoppingPdf(appState.activeListName, appState.shoppingList);
   }
 
   async function importFile(event: Event) {
@@ -47,7 +45,7 @@
   <section class="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-900">
     <div class="grid grid-cols-3 gap-2">
       <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={prepareShare}>Mostrar QR</button>
-      <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={downloadJson}>Guardar archivo</button>
+      <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={downloadPdf}>Guardar PDF</button>
       <button class="rounded-xl border border-stone-200 px-3 py-2 text-sm font-bold" onclick={() => fileInput?.click()}>Importar</button>
     </div>
     <input bind:this={fileInput} type="file" accept=".json,.diet-list.json,application/json" class="hidden" onchange={importFile} />
