@@ -31,7 +31,8 @@ describe('ShoppingList', () => {
     expect(screen.getByRole('button', { name: 'Guardar lista' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mis listas' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull();
-    for (const name of ['Mostrar QR', 'Guardar PDF', 'Importar']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Guardar PDF' })).toBeTruthy();
+    for (const name of ['Mostrar QR', 'Importar']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Lista calculada' })).toBeTruthy();
   });
 

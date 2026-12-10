@@ -14,7 +14,6 @@
   import ShoppingList from '$lib/components/ShoppingList.svelte';
   import SettingsMenu from '$lib/components/SettingsMenu.svelte';
   import ListLibrary from '$lib/components/ListLibrary.svelte';
-  import ShareImport from '$lib/components/ShareImport.svelte';
   import { getSwipedTab } from '$lib/swipe';
   import TrainingView from '$lib/components/TrainingView.svelte';
   import TrainingPlanner from '$lib/components/TrainingPlanner.svelte';
@@ -163,7 +162,6 @@
       <p class="font-bold text-stone-500">Recuperando tu plan…</p>
     </div>
   {:else}
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8"><ShareImport /></div>
     {#if !appState.parsedData && appState.activeListId}
       <div class="mx-auto max-w-3xl space-y-4 px-3 sm:px-6 lg:px-8">
         <div class="flex justify-end"><PdfUpload compact actionLabel="Cargar dieta" /></div>

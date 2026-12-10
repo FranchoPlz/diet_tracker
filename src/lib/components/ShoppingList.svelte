@@ -3,10 +3,10 @@
   import { scheduleWorkspaceAutosave, selectActiveTab } from '$lib/workspace-controller';
   import { persistCurrentList } from '$lib/list-controller';
   import { SHOPPING_CATEGORIES, normalizeShoppingItem } from '$lib/shopping';
+  import { downloadShoppingPdf } from '$lib/shopping-export';
   import { formatQuantity } from '$lib/utils';
   import type { ShoppingCategory, ShoppingListItem } from '$lib/types';
   import ListLibrary from './ListLibrary.svelte';
-  import ShareList from './ShareList.svelte';
 
   let search = $state('');
   let pendingOnly = $state(false);
@@ -138,7 +138,7 @@
     </div>
 
   </section>
-  <ShareList />
+  <button class="mt-3 w-full rounded-2xl border border-stone-200 bg-white px-3 py-3 text-sm font-bold dark:border-stone-700 dark:bg-stone-900" onclick={() => downloadShoppingPdf(appState.activeListName, appState.shoppingList)}>Guardar PDF</button>
 {:else}
   <section class="rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-sm dark:border-stone-700 dark:bg-stone-900">
     <p class="text-xs font-bold uppercase tracking-[0.2em] text-brand-text">En el supermercado</p>
