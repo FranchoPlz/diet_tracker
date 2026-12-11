@@ -24,15 +24,11 @@ Una vez configurado, el plan se organiza en tres pestañas:
 
 - **Dieta** muestra `DIETA 1` y `DIETA 2` en modo consulta, con acceso a la reconfiguración y a excepciones por día.
 - **Ejercicios** muestra la rutina, series, repeticiones, detalles y descansos extraídos del PDF.
-- **Compra** contiene la lista calculada, editable y compartible.
+- **Compra** contiene la lista calculada, editable y exportable a PDF.
 
 El último PDF procesado se conserva como plan activo en el dispositivo. Al volver a abrir la aplicación se recuperan sus datos estructurados, configuración y lista sin guardar el archivo PDF original.
 
-Las listas se pueden compartir como copia independiente mediante el menú de la lista:
-
-- Enlace con los datos comprimidos en el fragmento `#share=...`; el contenido no se envía al servidor web.
-- Código QR para listas que quepan de forma fiable.
-- Archivo JSON para listas grandes o copias de seguridad.
+La lista de la compra se puede guardar como PDF imprimible con el botón `Guardar PDF`.
 
 ## Stack
 

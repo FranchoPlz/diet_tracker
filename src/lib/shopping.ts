@@ -35,10 +35,3 @@ export function createShoppingList(name = 'Lista de la semana', items: ShoppingI
   const now = new Date().toISOString();
   return { id: crypto.randomUUID(), schemaVersion: 1, name, createdAt: now, updatedAt: now, items: items.map(normalizeShoppingItem) };
 }
-
-export function isSavedShoppingList(value: unknown): value is SavedShoppingList {
-  if (!value || typeof value !== 'object') return false;
-  const list = value as Partial<SavedShoppingList>;
-  return list.schemaVersion === 1 && typeof list.id === 'string' && typeof list.name === 'string' && Array.isArray(list.items)
-    && list.items.every(item => typeof item?.id === 'string' && typeof item?.name === 'string');
-}
