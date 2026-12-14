@@ -20,14 +20,21 @@
   import WeekCloseDialog from '$lib/components/WeekCloseDialog.svelte';
   import { downloadTrainingPdf } from '$lib/training-export';
   import { hideToast, showToast } from '$lib/toast';
-  import { recordedSince, reopenableWeek, reopenPreviousWeek, setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
+  import { canCloseWeek, closesAfterLastDay, recordedSince, reopenableWeek, reopenPreviousWeek, setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
+  import { cloneData } from '$lib/utils';
 
   let gestureStart = $state<{ x: number; y: number; target: EventTarget | null } | null>(null);
   let syncedPlanId = $state<string | null>(null);
   let dietEditDayIndex = $state<number | null>(null);
-  let weekClosing = $state(false);
+  // The week the close dialog was opened for. If it changes underneath (another window closed
+  // it, or a newer save was loaded), the dialog goes away instead of offering the next week.
+  let closingWeek = $state<number | null>(null);
   // "Ahora no" on the week close dialog: ask again when the app comes back, not every minute.
   let weekCloseSnoozed = false;
+
+  $effect(() => {
+    if (closingWeek !== null && closingWeek !== appState.weekTracker.weekNumber) closingWeek = null;
+  });
 
   $effect(() => {
     if (!appState.persistenceReady || !appState.parsedData || appState.activePlanId === syncedPlanId) return;
@@ -100,19 +107,20 @@
   }
 
   function closeWeek() {
-    weekClosing = true;
+    if (canCloseWeek()) closingWeek = appState.weekTracker.weekNumber;
+    else showToast(`La semana ${appState.weekTracker.weekNumber} todavía no ha empezado`);
   }
 
-  async function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
-    if (!weekClosing) return; // a second tap on "Empezar semana" must not start another week
-    weekClosing = false;
-    if (exportTraining && appState.parsedData?.training) {
-      await flushWorkspaceAutosave();
-      downloadTrainingPdf(appState.parsedData.training, appState.weekTracker, appState.activePlanName);
-    }
+  function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
+    // Once, and only for the week the dialog was opened for: not after a second tap, nor when
+    // another window already closed it.
+    if (closingWeek === null || closingWeek !== appState.weekTracker.weekNumber) return;
+    closingWeek = null;
+    const closed = cloneData(appState.weekTracker);
     startNextWeek(resetTraining);
+    if (exportTraining && appState.parsedData?.training) downloadTrainingPdf(appState.parsedData.training, closed, appState.activePlanName);
     showToast(`Semana ${appState.weekTracker.weekNumber} empezada`, { label: 'Deshacer', run: reopenWeek });
-    if (modifyDiet) await selectActiveTab('diet');
+    if (modifyDiet) void selectActiveTab('diet');
   }
 
   function reopenWeek() {
@@ -127,16 +135,13 @@
   }
 
   function selectDay(dayIndex: number) {
-    if (appState.weekTracker.activeDayIndex === 6 && dayIndex === 0) {
-      closeWeek();
-      return;
-    }
-    setActiveDay(dayIndex);
+    if (appState.weekTracker.activeDayIndex === 6 && dayIndex === 0 && closesAfterLastDay()) closeWeek();
+    else setActiveDay(dayIndex);
   }
 
   function nextDay() {
-    if (appState.weekTracker.activeDayIndex === 6) closeWeek();
-    else setActiveDay(appState.weekTracker.activeDayIndex + 1);
+    if (appState.weekTracker.activeDayIndex === 6 && closesAfterLastDay()) closeWeek();
+    else setActiveDay((appState.weekTracker.activeDayIndex + 1) % 7);
   }
 
   async function saveConfiguration() {
@@ -202,10 +207,10 @@
       </div>
     {/if}
   {/if}
-  {#if weekClosing}
+  {#if closingWeek !== null && closingWeek === appState.weekTracker.weekNumber}
     <WeekCloseDialog
-      onConfirm={(choices) => void startWeek(choices)}
-      onCancel={() => { weekClosing = false; weekCloseSnoozed = true; }}
+      onConfirm={startWeek}
+      onCancel={() => { closingWeek = null; weekCloseSnoozed = true; }}
     />
   {/if}
   {#if appState.toast}

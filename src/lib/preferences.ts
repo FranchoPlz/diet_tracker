@@ -7,6 +7,11 @@ export function initializePreferences(): void {
   appState.autoDay = localStorage.getItem('autoDay') !== 'false';
   appState.alwaysShowExerciseIllustrations = localStorage.getItem('alwaysShowExerciseIllustrations') !== 'false';
   setDarkMode(localStorage.getItem('darkMode') !== 'false', false);
+  // The installed app and a browser tab share the setting: a window still in automatic mode
+  // would read the manual week start as an old week and offer to close it.
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'autoDay') appState.autoDay = event.newValue !== 'false';
+  });
 }
 
 export function setCompactView(enabled: boolean): void {

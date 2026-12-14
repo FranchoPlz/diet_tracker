@@ -25,6 +25,10 @@ function createPlan(name: string): SavedPlan {
   };
 }
 
+// The stored version this window last loaded or wrote. Refreshing the plan list must not count
+// as having seen another window's newer save.
+let loadedVersion: { id: string; updatedAt: string } | null = null;
+
 export async function initializePlans(): Promise<void> {
   appState.savedPlans = await listPlans();
 }
@@ -34,10 +38,11 @@ export async function initializePlans(): Promise<void> {
  * saved it after this one loaded or saved it; this window's copy is then out of date.
  */
 export async function newerStoredPlan(): Promise<SavedPlan | undefined> {
-  const known = appState.savedPlans.find(plan => plan.id === appState.activePlanId);
-  if (!known) return undefined;
-  const stored = await getPlan(known.id);
-  return stored && stored.updatedAt > known.updatedAt ? stored : undefined;
+  const id = appState.activePlanId;
+  const known = loadedVersion?.id === id ? loadedVersion.updatedAt : appState.savedPlans.find(plan => plan.id === id)?.updatedAt;
+  if (!id || !known) return undefined;
+  const stored = await getPlan(id);
+  return stored && stored.updatedAt > known ? stored : undefined;
 }
 
 export async function persistCurrentPlan(): Promise<SavedPlan> {
@@ -66,7 +71,7 @@ export async function persistCurrentPlan(): Promise<SavedPlan> {
     delete plan.shoppingListId;
   }
 
-  await savePlan(plan);
+  loadedVersion = { id: plan.id, updatedAt: await savePlan(plan) };
   await setActivePlanId(plan.id);
   appState.activePlanId = plan.id;
   appState.activePlanName = plan.name;
@@ -76,6 +81,7 @@ export async function persistCurrentPlan(): Promise<SavedPlan> {
 }
 
 export async function restorePlan(plan: SavedPlan): Promise<void> {
+  loadedVersion = { id: plan.id, updatedAt: plan.updatedAt };
   appState.activePlanId = plan.id;
   appState.activePlanName = plan.name;
   appState.configured = plan.configured ?? true;
@@ -111,7 +117,8 @@ export function calculateActivePlan(): void {
 export async function renamePlan(plan: SavedPlan, name: string): Promise<void> {
   const renamed = cloneData(plan);
   renamed.name = name.trim() || plan.name;
-  await savePlan(renamed);
+  const updatedAt = await savePlan(renamed);
+  if (loadedVersion?.id === renamed.id) loadedVersion.updatedAt = updatedAt;
   if (appState.activePlanId === renamed.id) appState.activePlanName = renamed.name;
   appState.savedPlans = await listPlans();
 }

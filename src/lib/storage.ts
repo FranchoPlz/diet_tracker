@@ -44,10 +44,12 @@ export async function deleteShoppingList(id: string): Promise<void> {
   await (await database()).delete('lists', id);
 }
 
-export async function savePlan(plan: SavedPlan): Promise<void> {
+/** Saves the plan and returns the `updatedAt` it was stored with. */
+export async function savePlan(plan: SavedPlan): Promise<string> {
   const portable = migratePlan(cloneData(plan));
   portable.updatedAt = new Date().toISOString();
   await (await database()).put('plans', portable);
+  return portable.updatedAt;
 }
 
 export async function getPlan(id: string): Promise<SavedPlan | undefined> {

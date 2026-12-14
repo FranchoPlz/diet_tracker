@@ -1,5 +1,6 @@
 <script lang="ts">
   import { appState } from '$lib/state.svelte';
+  import { closesAfterLastDay } from '$lib/week-tracker';
 
   let { onSelect, onNext } = $props<{
     onSelect: (dayIndex: number) => void;
@@ -7,6 +8,7 @@
   }>();
 
   const names = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  const closesWeek = $derived(appState.weekTracker.activeDayIndex === 6 && closesAfterLastDay());
 </script>
 
 <section class="app-surface sticky top-[calc(4rem+env(safe-area-inset-top))] z-30 rounded-2xl border p-3" aria-label="Navegación de la semana">
@@ -16,7 +18,7 @@
       <p class="text-lg font-black text-stone-950 dark:text-white">Día {appState.weekTracker.activeDayIndex + 1} de 7</p>
     </div>
     <button type="button" class="app-accent-button min-h-11 rounded-xl px-4 text-sm font-black" onclick={onNext}>
-      {appState.weekTracker.activeDayIndex === 6 ? 'Cerrar semana' : 'Siguiente día'}
+      {closesWeek ? 'Cerrar semana' : 'Siguiente día'}
     </button>
   </div>
   <div class="grid grid-cols-7 gap-1.5">

@@ -21,8 +21,10 @@ export function cloneData<T>(value: T): T {
 }
 
 export function createWeekTracker(overrides: Partial<WeekTracker> = {}): WeekTracker {
+  const now = new Date();
   return {
-    startedAt: new Date().toISOString(),
+    // Local noon, so the week stays in the same calendar week in nearby time zones.
+    startedAt: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString(),
     activeDayIndex: 0,
     weekNumber: 1,
     trainingWeights: {},
