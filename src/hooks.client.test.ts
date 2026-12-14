@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$app/environment', () => ({ dev: false }));
 vi.mock('$app/paths', () => ({ base: '' }));
+vi.mock('$app/state', () => ({ updated: { check: vi.fn().mockResolvedValue(false) } }));
 vi.mock('$lib/workspace-controller', () => ({ initializeWorkspace: mocks.initializeWorkspace }));
 
 const readyStateDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState');

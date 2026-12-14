@@ -1,8 +1,19 @@
 import { dev } from '$app/environment';
 import { base } from '$app/paths';
-import { initializeWorkspace } from '$lib/workspace-controller';
+import { updated } from '$app/state';
+import { flushWorkspaceAutosave, initializeWorkspace } from '$lib/workspace-controller';
 
 void initializeWorkspace();
+
+// A phone can keep the app open in the background for days, still running the code it opened
+// with. When it comes back and a newer version is published, save and reload into it.
+if (!dev) {
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !await updated.check().catch(() => false)) return;
+    await flushWorkspaceAutosave();
+    location.reload();
+  });
+}
 
 if (!dev && 'serviceWorker' in navigator) {
   const register = () => {

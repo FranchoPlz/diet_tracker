@@ -18,9 +18,16 @@ function weekStartDay(date: Date): number {
   return localCalendarDay(date) - weekdayIndex(date);
 }
 
-function localMidnight(calendarDay: number): Date {
+// Week starts are stored at local noon: midnight is still the day before an hour further west
+// (Canarias, Portugal, UK), which would put the week in the previous calendar week.
+function localNoon(calendarDay: number): Date {
   const utc = new Date(calendarDay * DAY_MS);
-  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), 12);
+}
+
+function trackedWeekStart(): number | null {
+  const startedAt = new Date(appState.weekTracker.startedAt);
+  return Number.isFinite(startedAt.getTime()) ? weekStartDay(startedAt) : null;
 }
 
 function localDateKey(date: Date): string {
@@ -29,20 +36,42 @@ function localDateKey(date: Date): string {
 
 // Automatic tracking moves to today only the first time it sees a new date, so a day the
 // user picked stays put until tomorrow, through screen locks and app restarts.
+// A week closed early starts next Monday and shows its first day until then.
 export function syncActiveDay(now = new Date()): boolean {
   if (!appState.autoDay) return false;
-  const startedAt = new Date(appState.weekTracker.startedAt);
-  if (!Number.isFinite(startedAt.getTime())) return false;
-  const todayIndex = weekdayIndex(now);
-  const trackedWeekStart = weekStartDay(startedAt);
-  const currentWeekStart = weekStartDay(now);
+  const tracked = trackedWeekStart();
+  if (tracked === null) return false;
+  const current = weekStartDay(now);
   const today = localDateKey(now);
   if (appState.weekTracker.autoDayDate !== today) {
     appState.weekTracker.autoDayDate = today;
-    appState.weekTracker.activeDayIndex = todayIndex;
+    appState.weekTracker.activeDayIndex = tracked > current ? 0 : weekdayIndex(now);
     scheduleWorkspaceAutosave();
   }
-  return currentWeekStart > trackedWeekStart;
+  return current > tracked;
+}
+
+/** With automatic tracking, whether the calendar is already past the active week. */
+export function weekIsOver(now = new Date()): boolean {
+  const tracked = trackedWeekStart();
+  return appState.autoDay && tracked !== null && weekStartDay(now) > tracked;
+}
+
+/** With automatic tracking, a week closed early cannot be closed again before it starts. */
+export function canCloseWeek(now = new Date()): boolean {
+  const tracked = trackedWeekStart();
+  return !appState.autoDay || tracked === null || tracked <= weekStartDay(now);
+}
+
+/**
+ * Whether moving on from day 7 closes the week. With automatic tracking only on the week's own
+ * Sunday (or once it is over): any other day it is just browsing the days.
+ */
+export function closesAfterLastDay(now = new Date()): boolean {
+  if (!appState.autoDay) return true;
+  const tracked = trackedWeekStart();
+  const current = weekStartDay(now);
+  return tracked !== null && (tracked < current || (tracked === current && weekdayIndex(now) === 6));
 }
 
 const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -50,10 +79,13 @@ const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 's�
 /**
  * Switching to automatic tracking follows the calendar from today. Manual tracking moves the
  * week start with every chosen day, so keeping it could make the calendar close the week at once.
+ * A week closed early keeps its start next Monday: moving it to today would close it again then.
  */
 export function followCalendar(now = new Date()): void {
-  appState.weekTracker.startedAt = now.toISOString();
-  appState.weekTracker.activeDayIndex = weekdayIndex(now);
+  const tracked = trackedWeekStart();
+  const startsLater = tracked !== null && tracked > weekStartDay(now);
+  if (!startsLater) appState.weekTracker.startedAt = localNoon(localCalendarDay(now)).toISOString();
+  appState.weekTracker.activeDayIndex = startsLater ? 0 : weekdayIndex(now);
   appState.weekTracker.autoDayDate = localDateKey(now);
   scheduleWorkspaceAutosave(0);
 }
@@ -82,14 +114,15 @@ export function setActiveDay(dayIndex: number, now = new Date()): void {
 
 // With automatic tracking a closed week moves exactly one calendar week forward: closing on
 // Sunday starts the next Monday, so the calendar does not close the new week again a day later.
-// When the calendar is already further ahead, the new week is the current one.
+// When the calendar is already further ahead, the new week is the current one, unless today is
+// Sunday: that week ends today, so the new one starts on Monday.
 function nextWeekStart(now: Date): { startedAt: Date; activeDayIndex: number } {
-  const closing = new Date(appState.weekTracker.startedAt);
   if (!appState.autoDay) return { startedAt: now, activeDayIndex: 0 };
-  const currentWeekStart = weekStartDay(now);
-  const following = Number.isFinite(closing.getTime()) ? weekStartDay(closing) + 7 : currentWeekStart;
-  if (following <= currentWeekStart) return { startedAt: now, activeDayIndex: weekdayIndex(now) };
-  return { startedAt: localMidnight(following), activeDayIndex: 0 };
+  const current = weekStartDay(now);
+  const following = (trackedWeekStart() ?? current - 7) + 7;
+  if (following > current) return { startedAt: localNoon(following), activeDayIndex: 0 };
+  if (weekdayIndex(now) === 6) return { startedAt: localNoon(current + 7), activeDayIndex: 0 };
+  return { startedAt: localNoon(localCalendarDay(now)), activeDayIndex: weekdayIndex(now) };
 }
 
 export function startNextWeek(resetTraining = true, now = new Date()): void {
