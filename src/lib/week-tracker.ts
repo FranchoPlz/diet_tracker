@@ -51,6 +51,12 @@ export function syncActiveDay(now = new Date()): boolean {
   return current > tracked;
 }
 
+/** With automatic tracking, whether the calendar is already past the active week. */
+export function weekIsOver(now = new Date()): boolean {
+  const tracked = trackedWeekStart();
+  return appState.autoDay && tracked !== null && weekStartDay(now) > tracked;
+}
+
 /** With automatic tracking, a week closed early cannot be closed again before it starts. */
 export function canCloseWeek(now = new Date()): boolean {
   const tracked = trackedWeekStart();

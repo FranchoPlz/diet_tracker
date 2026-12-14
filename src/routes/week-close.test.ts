@@ -111,6 +111,38 @@ describe('closing the week from two windows', () => {
   });
 });
 
+describe('postponing the close', () => {
+  it('when the calendar already moved on, says the week stays and that it will ask again', async () => {
+    vi.setSystemTime(local('2026-12-16T10:00:00')); // Wednesday of the next week: Monday was missed
+    appState.weekTracker = week3({ autoDayDate: '2026-12-11', activeDayIndex: 4 });
+    await persistCurrentPlan();
+    render(Page);
+
+    await screen.findByRole('button', { name: 'Empezar semana 4' });
+    expect(appState.weekTracker.activeDayIndex).toBe(2);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ahora no' }));
+    expect(startButton()).toBeNull();
+    expect(appState.toast).toBe('Sigues en la semana 3, estamos en la 4. Te lo volveremos a preguntar al volver a la app.');
+    expect(appState.weekTracker).toMatchObject({ weekNumber: 3, activeDayIndex: 2 });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cambiar ahora' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Empezar semana 4' }));
+    expect(appState.weekTracker).toMatchObject({ weekNumber: 4, activeDayIndex: 2 });
+  });
+
+  it('a close opened by hand on Sunday is just dropped, with no notice', async () => {
+    vi.setSystemTime(local('2026-12-13T20:00:00')); // Sunday of week 3
+    appState.weekTracker = week3({ autoDayDate: '2026-12-13', activeDayIndex: 6 });
+    await persistCurrentPlan();
+    render(Page);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cerrar semana' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Ahora no' }));
+    expect(startButton()).toBeNull();
+    expect(appState.toast).toBeNull();
+  });
+});
+
 describe('closing the week by hand with automatic day tracking', () => {
   it('browsing the days mid-week never closes it', async () => {
     vi.setSystemTime(local('2026-12-09T10:00:00')); // Wednesday

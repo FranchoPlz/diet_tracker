@@ -20,7 +20,7 @@
   import WeekCloseDialog from '$lib/components/WeekCloseDialog.svelte';
   import { downloadTrainingPdf } from '$lib/training-export';
   import { hideToast, showToast } from '$lib/toast';
-  import { canCloseWeek, closesAfterLastDay, recordedSince, reopenableWeek, reopenPreviousWeek, setActiveDay, startNextWeek, syncActiveDay } from '$lib/week-tracker';
+  import { canCloseWeek, closesAfterLastDay, recordedSince, reopenableWeek, reopenPreviousWeek, setActiveDay, startNextWeek, syncActiveDay, weekIsOver } from '$lib/week-tracker';
   import { cloneData } from '$lib/utils';
 
   let gestureStart = $state<{ x: number; y: number; target: EventTarget | null } | null>(null);
@@ -109,6 +109,15 @@
   function closeWeek() {
     if (canCloseWeek()) closingWeek = appState.weekTracker.weekNumber;
     else showToast(`La semana ${appState.weekTracker.weekNumber} todavía no ha empezado`);
+  }
+
+  // "Ahora no" keeps the week. If the calendar already moved on, the app asks again when it comes
+  // back: say so, or the dialog looks like it ignored the answer.
+  function postponeWeek() {
+    closingWeek = null;
+    weekCloseSnoozed = true;
+    const week = appState.weekTracker.weekNumber;
+    if (weekIsOver()) showToast(`Sigues en la semana ${week}, estamos en la ${week + 1}. Te lo volveremos a preguntar al volver a la app.`, { label: 'Cambiar ahora', run: closeWeek });
   }
 
   function startWeek({ modifyDiet, exportTraining, resetTraining }: { modifyDiet: boolean; exportTraining: boolean; resetTraining: boolean }) {
@@ -210,15 +219,15 @@
   {#if closingWeek !== null && closingWeek === appState.weekTracker.weekNumber}
     <WeekCloseDialog
       onConfirm={startWeek}
-      onCancel={() => { closingWeek = null; weekCloseSnoozed = true; }}
+      onCancel={postponeWeek}
     />
   {/if}
   {#if appState.toast}
-    <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-sm items-center justify-center gap-3 rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">
-      <span>{appState.toast}</span>
+    <div class="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-sm flex-wrap items-center justify-center gap-x-3 rounded-2xl bg-stone-950 px-4 py-3 text-center font-black text-white shadow-2xl" role="status" aria-live="polite">
+      <span class="min-w-0 grow basis-48">{appState.toast}</span>
       {#if appState.toastAction}
         {@const action = appState.toastAction}
-        <button type="button" class="min-h-11 rounded-xl px-3 font-black text-orange-300 underline" onclick={() => { const { run } = action; hideToast(); run(); }}>{action.label}</button>
+        <button type="button" class="min-h-11 shrink-0 whitespace-nowrap rounded-xl px-3 font-black text-orange-300 underline" onclick={() => { const { run } = action; hideToast(); run(); }}>{action.label}</button>
       {/if}
     </div>
   {/if}
